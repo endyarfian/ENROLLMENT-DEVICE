@@ -258,20 +258,23 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 
 ## 8. Current next step: P3
 
-- P3 should use the existing template at **slot 1**.
-- Test same enrolled finger: `fingerFastSearch()` should find the match and return slot 1 (and confidence score if library exposes it).
-- Test a different/unregistered finger: should return NOTFOUND / no match.
-- Confirm `TEMPLATE_COUNT` remains 1 before and after P3.
-- P3 must be read-only: do not enroll, delete, overwrite or modify templates.
-- User has agreed to proceed to P3 after recording P2 results.
-- Keep test steps explicit: present finger only when prompted; test registered and unregistered fingers separately; preserve slot 1.
+- P3 is now **FULL PASS** using the existing template at **slot 1**.
+- The first implementation used `fingerFastSearch()` (High Speed Search instruction 0x1B), which returned `SEARCH_FAIL: 252` (0xFC) on this R503. The firmware was corrected to use the standard Search instruction through `fingerSearch(1)` (instruction 0x04).
+- Corrected P3 prints `SEARCH_METHOD: STANDARD (0x04)`.
+- Registered finger: **6 successful matches out of 6 attempts**, all returned slot 1. Observed confidence values: 294, 59, 224, 238, 252, 66 (raw sensor values, not percentages).
+- Unregistered finger: **1 test returned NOT_FOUND**, as expected.
+- Template count remained exactly 1 before and after every verification. P3 performed no enrollment, deletion, overwrite, or persistent database modification.
+- One `ERROR: unknown_command` appeared between successful attempts; subsequent verification continued normally and template count remained 1. Treat as extraneous serial input/parser noise, not a biometric failure.
+- User supplied successful build/upload output for P3 and the successful serial logs. P3 final result: **PASS FULL**.
+- Preserve slot 1; do not run P2 enrollment or any delete operation.
 
 ## 9. Current state summary and strict cautions
 
 - P0: PASS.
 - P1: PASS (different-finger test not recorded).
 - P2: PASS FULL (one template stored in slot 1 and survives power cycle).
-- P3, P4, P5: not yet tested.
+- P3: PASS FULL (6/6 registered-finger matches, 1/1 unregistered-finger rejection, template count remained 1; read-only).
+- P4, P5: not yet tested.
 - Template slot 1 is occupied and reserved for P3.
 - No template deletion has been performed; no deletion function should be introduced casually.
 - P2 enrollment writes persistent biometric data. Warn before any write and require a confirmed empty slot/database.
