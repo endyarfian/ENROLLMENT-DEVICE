@@ -5,7 +5,7 @@
 ⚠️ P2 writes a persistent fingerprint template. Use a test sensor or a slot explicitly confirmed empty. Never choose a slot used by a real operator.
 
 1. Record template count before testing.
-2. Pick a test slot (1–200) confirmed empty. Send `ENROLL <slot>`.
+2. Read the capacity printed at boot, then pick a test slot within the reported range that is confirmed empty. Send `ENROLL <slot>`.
 3. Present the same finger twice, lifting fully between captures.
 4. Confirm `P2_RESULT: PASS stored_slot=<slot>`.
 5. Run `COUNT`; count should increase by one.
