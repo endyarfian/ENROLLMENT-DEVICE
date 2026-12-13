@@ -19,7 +19,7 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
 | P0 | NOT RECORDED | NOT RECORDED | PASS | PASS |
 | P1 | NOT RECORDED | NOT RECORDED | PASS | PASS |
 | P2 | NOT RECORDED | NOT RECORDED | PASS | PASS |
-| P3 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| P3 | SUCCESS (user supplied PlatformIO build output for corrected P3) | SUCCESS (user supplied upload completion earlier) | PASS | PASS FULL |
 | P4 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | P5 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 
@@ -70,12 +70,18 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
   - P2 boot output confirmed capacity 200, security level 3, packet length 128, baud 57600.
   - After restart, count remained 1; this verifies persistence for this sensor/template.
 
-## P3
-- Expected enrolled slot:
-- Same finger matches expected slot (number of attempts):
-- Unregistered finger returns NOT_FOUND:
-- Template count unchanged:
-- Notes/log:
+## P3 — Fingerprint verification/search (read-only) — FULL PASS
+- Boot: PASS (USB_SERIAL READY, R503 OK, TEMPLATE_COUNT 1).
+- Search instruction: standard Search (0x04), implemented with Adafruit `fingerSearch(1)`; the earlier High Speed Search method `fingerFastSearch()` returned sensor error 252 (0xFC) on this R503.
+- Registered finger: **6/6 MATCH_PASS**, all returned expected slot 1.
+- Confidence values observed in order: 294, 59, 224, 238, 252, 66. These are raw sensor confidence values, not percentages.
+- Unregistered finger: **1/1 NOT_FOUND**, as expected.
+- Template count: 1 before and after every search; all `TEMPLATE_COUNT_CHECK: PASS`.
+- Template integrity: PASS; no enroll, delete, overwrite, or other persistent write operation was performed during P3.
+- One `ERROR: unknown_command` appeared amid otherwise successful test output; it did not prevent subsequent successful verification and did not change template count. Likely extraneous serial input; investigate parser/monitor input separately if it recurs.
+- Final P3 result: **PASS FULL** for registered-finger recognition, unregistered-finger rejection, repeatability sample, and read-only template preservation.
+- Build/upload: user supplied successful PlatformIO P3 build and upload output before final test run; final corrected source was then used for the supplied successful verification logs.
+- Notes: the 6 registered-finger attempts exceed the test plan minimum of 5.
 
 ## P4
 - PING/PONG:
