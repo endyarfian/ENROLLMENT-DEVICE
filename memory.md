@@ -268,13 +268,41 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 - User supplied successful build/upload output for P3 and the successful serial logs. P3 final result: **PASS FULL**.
 - Preserve slot 1; do not run P2 enrollment or any delete operation.
 
+
+## 10. P4 and P5 — latest hardware test results (14 December 2026)
+
+### P4 — Serial protocol smoke test
+- Hardware functions observed passing: USB CDC boot, R503 UART ready, PING/PONG, INFO, COUNT, CAPTURE with temporary feature conversion, unknown-command response, repeated PING, and long-line overflow response (`ENROLL/1 ERROR line_too_long`).
+- Template count remained 1 after CAPTURE and parser robustness tests.
+- USB disconnect/reconnect produced a transient Windows/PlatformIO `ClearCommError` and the boot banner was not consistently visible after reconnect/reset. However, the serial command channel remained functional: INFO reported `r503=ready`, COUNT returned 1, and PING returned PONG. Record USB reconnect as functional command-channel recovery with a boot-log visibility caveat, not as proof that boot diagnostics were captured on every reconnect.
+- P4 hardware result: PASS for tested protocol functions, with USB CDC reconnect/boot-log caveat.
+- Build/upload: not separately recorded in the supplied conversation evidence.
+
+### P5 — Enrollment UI / host-command simulation
+- P5 is a serial-terminal/dashboard simulation, not real browser Web Serial or server integration.
+- User confirmed dashboard-simulator commands and OLED prompts behaved as intended:
+  - `ENROLL/1 START_ENROLLMENT`: enrollment start / follow dashboard.
+  - `ENROLL/1 PROMPT PLACE_FINGER`: display asks user to place finger.
+  - `ENROLL/1 PROMPT PLACE_AGAIN`: display asks user to lift and place the same finger again.
+  - `ENROLL/1 PROMPT SUCCESS`: display reports enrollment success.
+  - `ENROLL/1 PROMPT FAILED`: display reports failure / try again.
+  - `ENROLL/1 END_ENROLLMENT`: display returns to ready / waiting for dashboard.
+- Boot diagnostics: USB_SERIAL READY, OLED OK, R503 OK, P5 READY.
+- R503 touch: PASS; serial event `ENROLL/1 EVENT touch_detected`, OLED showed `Finger detected`.
+- P5 test-only OLED sleep timeout: 2 minutes (local constant in `src/tests/P5/main.cpp`). Shared production baseline in `include/pin_config.h` remains 10 minutes.
+- OLED sleep and wake: PASS; observed `display_sleep`, then `display_wake` and `touch_detected`.
+- After sleep/wake, COUNT responded with `ENROLL/1 COUNT value=1`; USB remained responsive and template database unchanged.
+- P5 hardware result: PASS for the tested simulation flow, touch detection, sleep/wake, USB responsiveness, and template preservation.
+- Build/upload: not separately recorded as distinct PlatformIO output.
+- Not included in P5 PASS: actual dashboard Web Serial integration, server communication, biometric transfer/encryption, random idle character animation, and love/angry animation assets.
+
 ## 9. Current state summary and strict cautions
 
 - P0: PASS.
 - P1: PASS (different-finger test not recorded).
 - P2: PASS FULL (one template stored in slot 1 and survives power cycle).
 - P3: PASS FULL (6/6 registered-finger matches, 1/1 unregistered-finger rejection, template count remained 1; read-only).
-- P4, P5: not yet tested.
+- P4: PASS (serial protocol smoke test; see Section 10).\n- P5: PASS for tested host-command prompt simulation, R503 touch, 2-minute test-only OLED sleep/wake, USB command responsiveness, and template preservation; see Section 10.
 - Template slot 1 is occupied and reserved for P3.
 - No template deletion has been performed; no deletion function should be introduced casually.
 - P2 enrollment writes persistent biometric data. Warn before any write and require a confirmed empty slot/database.
