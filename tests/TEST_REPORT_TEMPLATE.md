@@ -18,7 +18,7 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
 |---|---|---|---|---|
 | P0 | NOT RECORDED | NOT RECORDED | PASS | PASS |
 | P1 | NOT RECORDED | NOT RECORDED | PASS | PASS |
-| P2 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| P2 | NOT RECORDED | NOT RECORDED | PASS | PASS |
 | P3 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | P4 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
 | P5 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
@@ -50,14 +50,25 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
   - ERROR: unknown_command appeared once in the monitor; it did not affect subsequent successful captures or final count.
   - P1 performs read-only capture/conversion; no template was stored.
 
-## P2 (only if a dedicated empty slot is available)
-- Test slot:
-- Slot confirmed empty:
-- Two captures successful:
-- Store result:
-- Template count before/after:
-- Persists after power cycle:
+## P2 — Local enrollment and persistence
+- Sensor initialization: PASS (`R503: OK`)
+- Parameters: PASS (`status=0x0004`, `system_id=0x0000`, `capacity=200`, `security=3`, `packet_len=128`, `baud=57600`)
+- Template count before enrollment: 0
+- Test slot: 1 (within reported capacity; database count was 0)
+- Database-empty precondition: PASS (`DATABASE_EMPTY: confirmed; target_slot=1`)
+- First image capture and conversion: PASS (`CONVERT_1: OK`)
+- Second same-finger capture and conversion: PASS (`CONVERT_2: OK`)
+- Model creation: PASS (`CREATE_MODEL: OK`)
+- Store result: PASS (`P2_RESULT: PASS stored_slot=1`)
+- Template count immediately after enrollment: 1
+- Power-cycle persistence: PASS (after full power-off/on, boot and `COUNT` both reported `TEMPLATE_COUNT: 1`)
+- Template deletion: NOT PERFORMED; slot 1 is retained for P3 verification.
+- Build/upload: NOT RECORDED in the supplied evidence; do not infer from hardware log.
 - Notes/log:
+  - Earlier P2 implementation used `loadModel(slot)` as an occupancy probe; R503 returned code 12 (`FINGERPRINT_DBRANGEFAIL`) and firmware correctly aborted before any write. This was removed from the safety check.
+  - Updated P2 logic permits enrollment only when the reported total template count is zero; this is a conservative whole-database-empty guard, not a general per-slot occupancy map.
+  - P2 boot output confirmed capacity 200, security level 3, packet length 128, baud 57600.
+  - After restart, count remained 1; this verifies persistence for this sensor/template.
 
 ## P3
 - Expected enrolled slot:
