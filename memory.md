@@ -46,6 +46,87 @@ These are explicit user decisions, not suggestions:
 14. Offline unlimited authorization has an accepted limitation: a revocation made centrally cannot be guaranteed to reach a disconnected fleet device until it reconnects.
 15. Dashboard/fleet scope discussed: operator/mechanic management, device assignment, telemetry, tasks, maps, maintenance, setup/Admin Mode and SIM validity handling.
 
+
+## 3A. Original user-provided Fleet Device 2.0 product concept (preserve as requirements)
+
+This section records the user's detailed concept supplied on 14 December 2026. It supplements, and does not replace, the locked decisions in Section 3. Where the original concept is incomplete, do not fill gaps by pretending the user specified them.
+
+### Central enrollment, authorization and data flow
+
+1. Enrollment records are managed in a **centralized server database**.
+2. The Enrolment Device is connected to a computer over USB. The dashboard provides a **Start Enrollment** action, opens the operator/mechanic identity form, and coordinates fingerprint capture. Required identity data includes at minimum the person's **name** and the vehicle SIM's **validity/expiry date**.
+3. Enrollment data is saved to the server database and can be accessed through the server/dashboard.
+4. Fleet Management Dashboard can access enrollment records and **assign** an enrollment identity to the relevant Fleet Device/unit. Assignment/authorization controls whether that person may start/operate that unit.
+5. Assigned enrollment/authorization data is transferred to the Fleet Device and retained in ESP32-S3 memory for offline access. This is consistent with the separate decision that biometric records are held centrally and device-side, with secure authenticated transfer and encrypted device storage.
+6. When access is granted and during operation, Fleet Device reports telemetry/events to the server. Explicitly requested fields:
+   - ignition state;
+   - active operator identity;
+   - operator/access session;
+   - time access was granted;
+   - device online/offline state and last-seen time;
+   - cellular signal condition/strength;
+   - GPS latitude and longitude;
+   - estimated vehicle speed derived from GNSS movement.
+7. SIM validity expiry automatically suspends the operator's access while retaining the fingerprint template. A supervisor can reactivate the retained identity/access. The expiry policy must not erase biometric data.
+8. Offline access is unlimited as decided above. Because a disconnected device cannot receive central changes, revocations/expiry/reactivation updates made centrally may not take effect on that device until it reconnects; this limitation must be visible in the system's security model and operational UI.
+
+### Fleet Device hardware compatibility
+
+Fleet Device target hardware stated by the user:
+- **LILYGO T-SIM7670G S3 Standard** or **LILYGO T-A7670G S3 Standard**.
+- Fingerprint sensor: **GROW R503**.
+- Other modules should carry forward from the earlier prototype/schematic as applicable, including RTC; confirm exact components and electrical interfaces against the schematic and actual board revision.
+- TFT options: **ILI9341** or **ST7789V**, 2.8-inch class as discussed, with **landscape orientation**.
+- Firmware must support both LilyGO modem-board variants and both TFT controller variants. Implement these as explicit build/hardware profiles; do not assume the two modem boards have identical pin mappings, modem APIs, power behavior, or display wiring. Compile/test each supported profile independently.
+- Physical emergency button must be able to bypass the relay/interlock path and also report an emergency condition/event to the dashboard. Preserve the separate physical-bypass architecture decision; software reporting must not be the only bypass mechanism.
+- Previously agreed additions remain: modem-based GNSS, BNO085 IMU, ignition-based hours meter, RTC, and the existing prototype peripherals where compatible.
+
+### Fleet Device UI and behavior requirements
+
+**A. Homepage**
+- Show fingerprint icon and prompt asking the user to place a finger, unit name, ignition state, date/time, and hours meter.
+- A square Setup button with gear icon is at the lower-left. Setup is available only from the homepage; do not place Setup access on other pages unless the user later changes this requirement.
+- After successful operator authentication, replace the fingerprint prompt/icon area with operator identity and SIM validity/expiry information.
+- Show a TASK button at lower-right after authentication. Its height should match the Setup button. Selecting it opens the TASK page.
+
+**B. Access-denied and expired-license states**
+- If the fingerprint is not enrolled/assigned to that unit, show an **Access Denied** page.
+- If the fingerprint belongs to an operator whose SIM validity has expired, show a distinct **License Expired** page, including operator name, a message to contact the supervisor to request access, and an **ACCEPT** button that returns to Homepage.
+
+**C. TASK page**
+- Show operator name and the task checklist.
+- Operator can mark tasks complete using the device navigation buttons.
+- Dashboard sends each Fleet Device its task list. Each task record needs at minimum a task name and task coordinates.
+- Include a Map button that opens the MAP page.
+
+**D. MAP page**
+- Show task location point(s) and current Fleet Device location.
+- Show angle/bearing relative to azimuth, compass/cardinal direction, and distance from Fleet Device to the selected task.
+- Minimal point map is acceptable. OpenStreetMap basemap is a desirable/conditional enhancement (“if possible”), not a hard dependency for the first implementation.
+- Heading/azimuth and distance should be derived from current GNSS/IMU data with clear handling for unavailable/stale fixes; do not fabricate location values.
+
+**E. Maintenance page**
+- Dashboard can send a fault/maintenance condition to a Fleet Device.
+- Display a danger icon, **OUT OF SERVICE**, fault type/description, and instruction to contact the supervisor for further action.
+- If a fault is active, the assigned task is to move the unit to the workshop for repair.
+- **Access authorization remains granted for the purpose of moving the unit to the workshop**; model this as a constrained maintenance/workshop movement authorization rather than accidentally revoking all ability to start the machine. Preserve normal safety interlocks and the physical emergency-bypass design.
+
+**F. Setup page and submenus**
+- **Information:** unit name, Fleet Device name, firmware version, LTE signal strength, Fleet Device coordinates (latitude/longitude), battery percentage, and real-time clock.
+- **Theme:** select Light Mode or Dark Mode.
+- **Admin Mode:** enable administrator mode, start the ESP32-S3 Wi-Fi access point (SSID), and display a QR code for the device IP. A phone connected to that AP can open a local HTML configuration page.
+- Local web configuration fields: Fleet Device name, MQTT endpoint, APN, and data roaming setting.
+- Default APN should be populated for **Telkomsel** and data roaming should be **enabled by default**, because the user uses JavaMifi SIM cards and stated this is required by that provider. Keep these defaults editable in Admin Mode; do not hard-code them so they cannot be changed.
+- The user described the phone joining the ESP32-S3 SSID and opening the shown IP. Do not assume captive-portal behavior unless separately implemented and tested.
+
+### Additional telemetry candidates (proposals, not yet user-approved requirements)
+
+The following are useful candidates to consider in the telemetry schema, but must remain labeled as proposed until the user approves them: device/unit identifier, firmware and hardware profile, event ID/sequence number, server-receive timestamp versus device-local event timestamp, GNSS fix validity/age/accuracy, heading, IMU tilt/roll/pitch, battery voltage/state, modem/APN/roaming status, RSSI/CSQ/RSRP/RSRQ where supported, hours-meter total, task progress/checklist state, maintenance state/fault code, emergency-button activation, authorization decision/reason, and connectivity/retry diagnostics. Avoid duplicating or conflating signal metrics that differ by modem technology.
+
+### Incomplete item in the original message
+
+The user's original text ended with the unfinished line **“7. fleet device memiliki”** and did not include the rest of that point. Treat it as an incomplete requirement; do not invent its intended continuation. Ask only if that missing point becomes necessary to a design decision.
+
 ## 4. Enrolment Device 1.0 — hardware baseline
 
 ### Confirmed/selected hardware
