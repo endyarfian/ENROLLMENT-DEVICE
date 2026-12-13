@@ -12,6 +12,9 @@ volatile bool wakeEvent = false;
 bool oledOK=false, sensorOK=false, sleeping=false;
 uint32_t activityMs=0;
 
+// P0-only timeout: turn the OLED off after 2 minutes without activity.
+constexpr uint32_t P0_DISPLAY_SLEEP_MS = 2UL * 60UL * 1000UL;
+
 void IRAM_ATTR onWake(){ wakeEvent=true; }
 void screen(const char *a,const char *b=""){
   if(!oledOK || sleeping) return;
@@ -34,14 +37,14 @@ void setup(){
   attachInterrupt(digitalPinToInterrupt(Pins::R503_WAKEUP),onWake,FALLING);
   Serial.printf("OLED: %s\n",oledOK?"PASS":"FAIL");
   Serial.printf("R503_UART: %s\n",sensorOK?"PASS":"FAIL");
-  Serial.println("Touch sensor to test WAKEUP; wait 10 minutes to test OLED sleep.");
+  Serial.println("Touch sensor to test WAKEUP; wait 2 minutes to test OLED sleep.");
   screen(sensorOK?"R503 detected":"R503 not detected","P0 diagnostics");
   activity();
 }
 void loop(){
   bool touched=false; noInterrupts(); if(wakeEvent){wakeEvent=false;touched=true;} interrupts();
   if(touched){activity();Serial.println("WAKEUP_TOUCH: PASS");screen("Finger detected","WAKEUP PASS");}
-  if(oledOK && !sleeping && millis()-activityMs>=HardwareConfig::DISPLAY_SLEEP_MS){
+  if(oledOK && !sleeping && millis()-activityMs>=P0_DISPLAY_SLEEP_MS){
     oled.ssd1306_command(SSD1306_DISPLAYOFF); sleeping=true; Serial.println("OLED_SLEEP: PASS");
   }
   static uint32_t last=0; if(millis()-last>=5000){last=millis();Serial.printf("P0_STATUS: uptime=%lu oled=%s r503=%s sleeping=%s\n",(unsigned long)millis(),oledOK?"ok":"fail",sensorOK?"ok":"fail",sleeping?"yes":"no");}
