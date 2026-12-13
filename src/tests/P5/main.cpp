@@ -9,13 +9,11 @@ HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT, &Wire, -1);
 
-volatile uint32_t wakeInterruptCount = 0;
-uint32_t handledWakeInterruptCount = 0;
+volatile bool wakeEvent = false;
+uint32_t wakeEventCount = 0;
 bool oledOK = false;
 bool ready = false;
 bool sleeping = false;
-bool wakeSignalLatched = false;
-uint32_t wakeHighSince = 0;
 uint32_t activityAt = 0;
 bool lastWakePinLow = false;
 String line;
@@ -24,14 +22,9 @@ String line;
 // in HardwareConfig::DISPLAY_SLEEP_MS.
 constexpr uint32_t P5_DISPLAY_SLEEP_MS = 30UL * 1000UL;
 
-// Require a short stable HIGH interval before accepting another touch.
-// This prevents repeated events while the sensor's active-LOW signal is held.
-constexpr uint32_t WAKE_RELEASE_STABLE_MS = 30UL;
-
 void IRAM_ATTR wakeISR() {
-  // Count every falling edge. The main loop consumes this counter;
-  // a stale polling latch must never suppress a real interrupt.
-  wakeInterruptCount++;
+  // Same mechanism as the P0 test that passed: latch the FALLING event.
+  wakeEvent = true;
 }
 
 void draw(const char *a, const char *b = "") {
@@ -126,8 +119,7 @@ void setup() {
   ready = finger.verifyPassword();
 
   pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
-  wakeSignalLatched = (digitalRead(Pins::R503_WAKEUP) == LOW);
-  lastWakePinLow = wakeSignalLatched;
+  lastWakePinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
   attachInterrupt(digitalPinToInterrupt(Pins::R503_WAKEUP), wakeISR, FALLING);
 
   draw("P5 System test", "Waiting dashboard");
@@ -137,7 +129,7 @@ void setup() {
   Serial.printf("R503: %s\n", ready ? "OK" : "FAIL");
   Serial.printf("R503_WAKEUP: GPIO%u initial=%s\n",
                 Pins::R503_WAKEUP,
-                wakeSignalLatched ? "LOW" : "HIGH");
+                digitalRead(Pins::R503_WAKEUP) == LOW ? "LOW" : "HIGH");
   Serial.println("ENROLL/1 READY version=1.0 stage=P5");
   Serial.println("Commands: ENROLL/1 PING | INFO | START_ENROLLMENT | PROMPT PLACE_FINGER | PROMPT PLACE_AGAIN | PROMPT SUCCESS | PROMPT FAILED | END_ENROLLMENT | COUNT");
   Serial.println("Wake: counted FALLING interrupts + active-low polling fallback.");
@@ -159,49 +151,28 @@ void loop() {
     }
   }
 
-  // Read the interrupt counter atomically. Every FALLING edge is a
-  // wake event, even if the polling latch has not yet been released.
-  uint32_t irqCount = 0;
+  // Consume the latched FALLING event atomically. This deliberately
+  // mirrors P0, where the R503 wake signal was confirmed working.
+  bool wakePending = false;
   noInterrupts();
-  irqCount = wakeInterruptCount;
+  if (wakeEvent) {
+    wakeEvent = false;
+    wakePending = true;
+  }
   interrupts();
 
-  const uint32_t now = millis();
   const bool wakePinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
-  bool touched = false;
+  bool touched = wakePending;
+  if (wakePending) wakeEventCount++;
 
-  // Diagnostic: report the physical GPIO6 level whenever it changes.
-  // This distinguishes a firmware event-handling problem from a sensor/
-  // wiring problem where the R503 WAKEUP output never changes level.
+  // Diagnostic: report physical GPIO6 transitions independently of
+  // interrupt handling, so we can compare signal and firmware behavior.
   if (wakePinLow != lastWakePinLow) {
-    Serial.printf("ENROLL/1 DIAG wakeup_gpio6=%s irq_count=%lu sleeping=%s\\n",
+    Serial.printf("ENROLL/1 DIAG wakeup_gpio6=%s irq_count=%lu sleeping=%s\n",
                   wakePinLow ? "LOW" : "HIGH",
-                  (unsigned long)irqCount,
+                  (unsigned long)wakeEventCount,
                   sleeping ? "yes" : "no");
     lastWakePinLow = wakePinLow;
-  }
-
-  if (irqCount != handledWakeInterruptCount) {
-    handledWakeInterruptCount = irqCount;
-    touched = true;
-    wakeSignalLatched = wakePinLow;
-    wakeHighSince = 0;
-  }
-
-  // Active-LOW polling is a fallback if a LOW pulse is long enough to be
-  // sampled but an interrupt was missed. It does not gate interrupt events.
-  if (wakePinLow) {
-    wakeHighSince = 0;
-    if (!wakeSignalLatched) {
-      wakeSignalLatched = true;
-      touched = true;
-    }
-  } else if (wakeSignalLatched) {
-    if (wakeHighSince == 0) wakeHighSince = now;
-    if (now - wakeHighSince >= WAKE_RELEASE_STABLE_MS) {
-      wakeSignalLatched = false;
-      wakeHighSince = 0;
-    }
   }
 
   if (touched) {
