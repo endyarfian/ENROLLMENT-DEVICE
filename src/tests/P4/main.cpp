@@ -37,7 +37,7 @@ void setup(){
   finger.begin(HardwareConfig::R503_BAUD);
   ready = finger.verifyPassword();
 
-  Serial.printf("R503: %s\\n", ready ? "OK" : "FAIL");
+  Serial.printf("R503: %s\n", ready ? "OK" : "FAIL");
   Serial.println("ENROLL/1 READY version=1.0 stage=P4");
   Serial.println("Commands: ENROLL/1 PING | INFO | COUNT | CAPTURE");
 }
