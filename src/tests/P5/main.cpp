@@ -9,7 +9,8 @@ HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT, &Wire, -1);
 
-volatile bool wakeInterruptPending = false;
+volatile uint32_t wakeInterruptCount = 0;
+uint32_t handledWakeInterruptCount = 0;
 bool oledOK = false;
 bool ready = false;
 bool sleeping = false;
@@ -27,7 +28,9 @@ constexpr uint32_t P5_DISPLAY_SLEEP_MS = 30UL * 1000UL;
 constexpr uint32_t WAKE_RELEASE_STABLE_MS = 30UL;
 
 void IRAM_ATTR wakeISR() {
-  wakeInterruptPending = true;
+  // Count every falling edge. The main loop consumes this counter;
+  // a stale polling latch must never suppress a real interrupt.
+  wakeInterruptCount++;
 }
 
 void draw(const char *a, const char *b = "") {
@@ -135,7 +138,7 @@ void setup() {
                 wakeSignalLatched ? "LOW" : "HIGH");
   Serial.println("ENROLL/1 READY version=1.0 stage=P5");
   Serial.println("Commands: ENROLL/1 PING | INFO | START_ENROLLMENT | PROMPT PLACE_FINGER | PROMPT PLACE_AGAIN | PROMPT SUCCESS | PROMPT FAILED | END_ENROLLMENT | COUNT");
-  Serial.println("Wake: interrupt + active-low polling; one event per LOW pulse.");
+  Serial.println("Wake: counted FALLING interrupts + active-low polling fallback.");
   Serial.println("Safety: simulation only; no fingerprint template writes.");
 }
 
@@ -154,42 +157,38 @@ void loop() {
     }
   }
 
-  // Consume the ISR flag atomically. Polling the active-LOW level in parallel
-  // catches a signal that remains LOW even if its falling edge was missed.
-  bool interruptSeen = false;
+  // Read the interrupt counter atomically. Every FALLING edge is a
+  // wake event, even if the polling latch has not yet been released.
+  uint32_t irqCount = 0;
   noInterrupts();
-  if (wakeInterruptPending) {
-    wakeInterruptPending = false;
-    interruptSeen = true;
-  }
+  irqCount = wakeInterruptCount;
   interrupts();
 
   const uint32_t now = millis();
   const bool wakePinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
   bool touched = false;
 
+  if (irqCount != handledWakeInterruptCount) {
+    handledWakeInterruptCount = irqCount;
+    touched = true;
+    wakeSignalLatched = wakePinLow;
+    wakeHighSince = 0;
+  }
+
+  // Active-LOW polling is a fallback if a LOW pulse is long enough to be
+  // sampled but an interrupt was missed. It does not gate interrupt events.
   if (wakePinLow) {
     wakeHighSince = 0;
     if (!wakeSignalLatched) {
       wakeSignalLatched = true;
       touched = true;
     }
-  } else {
-    if (wakeSignalLatched) {
-      if (wakeHighSince == 0) wakeHighSince = now;
-      if (now - wakeHighSince >= WAKE_RELEASE_STABLE_MS) {
-        wakeSignalLatched = false;
-        wakeHighSince = 0;
-      }
+  } else if (wakeSignalLatched) {
+    if (wakeHighSince == 0) wakeHighSince = now;
+    if (now - wakeHighSince >= WAKE_RELEASE_STABLE_MS) {
+      wakeSignalLatched = false;
+      wakeHighSince = 0;
     }
-  }
-
-  // A short LOW pulse may have ended before polling observed it; the ISR flag
-  // preserves that edge. The latch suppresses duplicate handling of one pulse.
-  if (interruptSeen && !wakeSignalLatched) {
-    wakeSignalLatched = true;
-    wakeHighSince = 0;
-    touched = true;
   }
 
   if (touched) {
