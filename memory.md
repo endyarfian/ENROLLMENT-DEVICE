@@ -166,7 +166,7 @@ Before enrollment starts:
 - Touch or a host command should wake the display.
 - During enrollment, on-screen prompts must track the dashboard/host workflow: place finger, lift/remove, place the same finger again, complete/success or failure.
 - Random idle/love/angry animations are **not yet implemented**; do not represent them as complete.
-- P0 used a **2-minute test-only sleep timeout** to speed up testing. Shared `pin_config.h` design baseline remains 10 minutes.
+- P0 used a **2-minute test-only sleep timeout** to speed up testing. P5 also uses a separate 2-minute test-only constant in `src/tests/P5/main.cpp`; shared `include/pin_config.h` design baseline remains 10 minutes.
 
 ## 6. Repository and development workflow
 
