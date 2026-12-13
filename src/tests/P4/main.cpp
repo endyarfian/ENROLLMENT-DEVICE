@@ -18,5 +18,27 @@ void handle(String s){
  }
  else reply("ERROR unknown_command");
 }
-void setup(){Serial.begin(HardwareConfig::USB_BAUD);delay(500);FingerSerial.begin(HardwareConfig::R503_BAUD,SERIAL_8N1,Pins::R503_RX,Pins::R503_TX);finger.begin(HardwareConfig::R503_BAUD);ready=finger.verifyPassword();Serial.println("ENROLL/1 READY version=1.0 stage=P4");}
+void setup(){
+  Serial.begin(HardwareConfig::USB_BAUD);
+
+  // Match P3's proven native USB CDC startup sequence.
+  const uint32_t serialWaitStart = millis();
+  while (!Serial && millis() - serialWaitStart < 8000UL) {
+    delay(10);
+  }
+  delay(150);
+
+  Serial.println();
+  Serial.println("P4 USB SERIAL PROTOCOL TEST");
+  Serial.println("USB_SERIAL: READY");
+
+  FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
+                     Pins::R503_RX, Pins::R503_TX);
+  finger.begin(HardwareConfig::R503_BAUD);
+  ready = finger.verifyPassword();
+
+  Serial.printf("R503: %s\\n", ready ? "OK" : "FAIL");
+  Serial.println("ENROLL/1 READY version=1.0 stage=P4");
+  Serial.println("Commands: ENROLL/1 PING | INFO | COUNT | CAPTURE");
+}
 void loop(){while(Serial.available()){char c=(char)Serial.read();if(c=='\n'||c=='\r'){if(line.length()){handle(line);line="";}}else if(line.length()<120)line+=c;else{line="";reply("ERROR line_too_long");}}}
