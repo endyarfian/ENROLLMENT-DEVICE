@@ -1,0 +1,200 @@
+# Project Memory — Enrolment Device 1.0 and Fleet Device 2.0
+
+> Purpose: durable handoff/context for future ChatGPT sessions and developers. Treat explicit user decisions and observed hardware results as authoritative. Distinguish confirmed facts from assumptions/proposals. Do not claim a build or upload passed unless its output was actually supplied.
+
+## 1. Project origin and scope
+
+- Repository: https://github.com/endyarfian/enrolment-device-1.0.0
+- Main branch: `main`.
+- Project context began on **Saturday, 12 December 2026, approximately 19:20 WIB (07:20 PM)**. The user's opening request was: “oke kita update arsitektur nya kalo gitu dan merombak total prototype kemarin. karna ini firmware baru. kita buat repo baru di github dengan nama Fleet Device 2.0, Enrolment device 1.0, dan Fleet Management Dashboard 1.0.”
+- The user then supplied a schematic diagram identified in the discussion as **Fleet Device Rev 1.2**, four pages. The architecture was intentionally reworked rather than continuing the previous prototype firmware.
+- Three distinct products/repos were planned:
+  1. **Fleet Device 2.0** — vehicle-side embedded controller.
+  2. **Enrolment Device 1.0** — computer-connected biometric enrollment terminal; this is the first product the user chose to develop.
+  3. **Fleet Management Dashboard 1.0** — central management/dashboard application.
+- The enrollment terminal is not the fleet controller. Its immediate purpose is to capture/enroll a fingerprint and communicate with the dashboard over USB Web Serial. Fleet devices later receive authorized biometric data and can operate offline.
+- User prefers incremental, test-driven development, separate test phases, precise repo/file changes, practical Windows/VS Code/PlatformIO instructions, and Indonesian responses. Do not skip hardware test gates or claim unverified results.
+
+## 2. Original schematic — Fleet Device Rev 1.2 (four-page review notes)
+
+The user supplied a four-page schematic at project kickoff. The following is the recorded review summary; treat it as a schematic-review interpretation, not as a replacement for re-opening the original drawing when exact electrical details are needed.
+
+- **Page 1 — overall system/components:** LilyGO ESP32-S3 board, RTC, R503 fingerprint sensor, TFT display, keypad, battery, DC/DC converter and relay.
+- **Page 2 — MCU/peripheral wiring:** R503 UART, TFT 8-pin interface, DS3231SN RTC, buzzer and keypad. The reviewed R503 UART setting was 57600 baud, with ESP32-S3 RX on IO11 and TX on IO12 in that Fleet Device schematic. This is distinct from the Enrolment Device ESP32-C3 pinout below.
+- **Page 3 — power:** 18650 cell, BMS, latching power button, MC34063A-based boost supply for relay coil, and vehicle sensing/power rails.
+- **Page 4 — vehicle sensing/interlock:** PC817 optocoupler ignition/bypass sensing, starter-interlock relay, and physical emergency bypass. The reviewed drawing was interpreted as the emergency bypass being a physical path parallel to the relay contacts; verify exact wiring from the original schematic before implementation.
+- GPS, IMU and battery measurement were not clearly present in the reviewed schematic pages at that time; they were later explicit architecture additions.
+- Exact connector pin numbering, rail voltages, protection, and pin mapping must be checked against the original schematic and actual modules before hardware fabrication. Do not infer wiring from wire colors.
+
+## 3. Locked Fleet Device 2.0 architecture decisions
+
+These are explicit user decisions, not suggestions:
+
+1. Enrollment computer connection: **Web Serial**.
+2. Offline authorization: **unlimited** (offline authorization is not time-limited by a fixed offline grace period).
+3. Biometric storage: **both central/server and device-side**. Device-side storage includes encrypted ESP32 flash/cache and the fingerprint sensor; central database remains authoritative for management.
+4. Mechanic identity: separate identity/profile from operator, while mechanics may also have operator-capable access when valid SIM/assignment permits (multi-role).
+5. Emergency bypass: **physical**, not a software-only bypass.
+6. Hardware compatibility: use **build profiles** for supported hardware configurations.
+7. GNSS: **modem-based GPS/GNSS**.
+8. IMU: **BNO085**.
+9. Mechanic access: both mechanic and operator capabilities according to assigned role/authorization.
+10. Hours meter: based on **ignition state**.
+11. Central enrollment/database workflow: dashboard starts and controls enrollment; Enrolment Device communicates with the computer/dashboard via Web Serial; central records are assigned to fleet devices; fleet devices retain offline enrollment/authorization data.
+12. SIM validity: expired SIM automatically removes access/authorization, but fingerprint template is retained. A supervisor can reactivate access; do not delete the biometric template solely because SIM validity expires.
+13. Biometric transfer between central system and fleet device should be authenticated and secure; do not use MQTT as an unauthenticated biometric-template transport. Prior architecture discussion identified authenticated HTTPS for template transfer.
+14. Offline unlimited authorization has an accepted limitation: a revocation made centrally cannot be guaranteed to reach a disconnected fleet device until it reconnects.
+15. Dashboard/fleet scope discussed: operator/mechanic management, device assignment, telemetry, tasks, maps, maintenance, setup/Admin Mode and SIM validity handling.
+
+## 4. Enrolment Device 1.0 — hardware baseline
+
+### Confirmed/selected hardware
+- MCU board: **ESP32-C3 SuperMini, 16-pin variant**. PlatformIO board target currently set to `esp32-c3-devkitm-1` as a provisional target; verify exact clone/board revision.
+- Display: monochrome OLED **0.96 inch, 128×64, I2C**, SSD1306 assumed by current code; actual controller and address should be verified.
+- Fingerprint sensor: **GROW R503**, with **WAKEUP enabled**.
+- USB-C connection to computer, using ESP32-C3 native USB CDC serial.
+- Firmware development environment: **VS Code + PlatformIO**, Arduino framework.
+- Standard R503 3.3 V variant is the baseline. Do not assume it is the R503-5V variant. Verify exact sensor label, pin numbering and power requirements. Never determine connector pinout from wire color.
+
+### Current pin map in repo `include/pin_config.h`
+| ESP32-C3 | Connected device | Meaning |
+|---|---|---|
+| GPIO0 | OLED SDA | I2C data |
+| GPIO1 | OLED SCL | I2C clock |
+| GPIO4 | R503 TXD | MCU UART RX |
+| GPIO5 | R503 RXD | MCU UART TX |
+| GPIO6 | R503 WAKEUP | Active-low touch/wakeup input |
+| 3V3 | OLED VCC, R503 supply pins per confirmed sensor pinout | 3.3 V rail |
+| GND | OLED/R503/common ground | Common ground |
+| USB-C | Computer | Native USB CDC serial |
+
+- OLED I2C address configured as `0x3C` (verify actual module).
+- R503 UART configured as 57600 baud.
+- USB serial configured as 115200 baud.
+- GPIO18/19 are native USB-related pins; avoid repurposing them. Avoid ESP32-C3 strapping/onboard LED pins GPIO8/9/2 unless exact board design is verified.
+- Keep interrupt handlers minimal: set a flag only; handle sensor/serial/display work in the main loop.
+- Ensure adequate 3.3 V regulator capacity and local sensor decoupling.
+
+## 5. Enrolment Device user experience requirements
+
+Before enrollment starts:
+- OLED shows a random idle character animation inspired by Daiso Mochi-like characters. User will supply bitmap assets as `.h` files later.
+- Touch/finger activity detected by R503 WAKEUP triggers a love/happy animation.
+- Repeated touches within a short interval trigger an angry animation.
+- If there is no touch/finger activity and no command for **10 minutes**, turn off the OLED display. MCU, R503 and USB serial remain active.
+- Touch or a host command should wake the display.
+- During enrollment, on-screen prompts must track the dashboard/host workflow: place finger, lift/remove, place the same finger again, complete/success or failure.
+- Random idle/love/angry animations are **not yet implemented**; do not represent them as complete.
+- P0 used a **2-minute test-only sleep timeout** to speed up testing. Shared `pin_config.h` design baseline remains 10 minutes.
+
+## 6. Repository and development workflow
+
+Repository: `endyarfian/enrolment-device-1.0.0`
+- Local Windows path: `D:\DIY PROJECT\A.T.O.M\Enrolment Device\enrolment-device-1.0.0`
+- Main branch: `main`.
+- PlatformIO config: `platformio.ini`.
+- PlatformIO board target: `esp32-c3-devkitm-1`; framework Arduino; monitor 115200; upload speed 460800; USB CDC build flags:
+  - `-D ARDUINO_USB_MODE=1`
+  - `-D ARDUINO_USB_CDC_ON_BOOT=1`
+- Dependencies include Adafruit GFX, Adafruit SSD1306, Adafruit BusIO, Adafruit Fingerprint Sensor Library.
+- Separate PlatformIO environments `p0` through `p5`, each filters source to its own `src/tests/Px/` directory:
+  - `pio run -e p0` ... `pio run -e p5`
+  - upload e.g. `pio run -e p2 -t upload`
+  - serial monitor: `pio device monitor -b 115200`
+- User works in Windows PowerShell/VS Code. PlatformIO CLI was initially not recognized but was subsequently set up and working.
+- Serial monitor recently used COM7. A transient `Disconnected (ClearCommError failed ...)` followed by reconnect was observed; monitor reconnected.
+- If startup logs are missed, reconnecting Serial Monitor after boot may omit setup messages. Latest P2 firmware waits up to 8 seconds for native USB CDC before printing boot diagnostics.
+- Always fetch the current GitHub file/blob SHA before updating an existing file. Do not overwrite a newer user change using an old SHA.
+- Do not claim local build/upload passed unless user supplies the PlatformIO output or a tool actually runs the build. Hardware pass claims must be grounded in user-supplied logs.
+
+## 7. P0–P5 test-stage scope
+
+| Stage | Scope | Persistent sensor write? |
+|---|---|---|
+| P0 | OLED initialization, R503 UART handshake, WAKEUP event, OLED inactivity sleep/wake, USB serial/status | No |
+| P1 | Read-only fingerprint image capture and temporary feature conversion | No |
+| P2 | Local enrollment into a test slot; create/store one fingerprint template | Yes, one template |
+| P3 | Fingerprint search/verification against stored template | No |
+| P4 | USB serial protocol smoke test (PING/INFO/COUNT/CAPTURE, parser handling) | No |
+| P5 | Host-command enrollment-flow simulation and display/status prompts; not production dashboard integration | No |
+
+Test plans are under `tests/P0` ... `tests/P5`; consolidated results in `tests/TEST_REPORT_TEMPLATE.md`.
+
+### P0 — confirmed PASS
+- OLED initialization: PASS.
+- R503 UART handshake: PASS.
+- WAKEUP touch detection: PASS after debugging.
+- OLED sleep at 2-minute P0 test timeout: PASS.
+- Touch wakes OLED: PASS.
+- USB serial remained responsive and uptime advanced without observed reset in supplied excerpt.
+- User reported three successful sleep/wake cycles and explicitly accepted P0 as PASS.
+- Supplied log uptime advanced from approximately 575117 ms to 635122 ms.
+- R503 onboard LED diagnostic behavior was not tested.
+- P0 code commit previously recorded: `c683977e5872bb236cdfee8332fb1216866e1a54`; P0 test plan commit: `f822ad5dccd1105a27f06d2c1b91c779805bf75c`.
+
+### P1 — confirmed PASS (with test coverage limits)
+- Read-only capture and `image2Tz(1)` feature conversion.
+- Three successful same-finger capture/conversion operations.
+- Template count stayed 0 before and after; no persistent template write.
+- Two early `IMAGE_CAPTURE: FAIL code=2` results occurred because no finger was detected at immediate capture time (FINGERPRINT_NOFINGER).
+- One `ERROR: unknown_command` appeared from extraneous serial input and did not affect successful captures.
+- Different-finger capture was not tested/recorded.
+- P1 current behavior at that time called `getImage()` immediately; it did not wait for a finger, so user had to place/hold finger before entering CAPTURE. A future improvement may wait up to 10 seconds for finger presence.
+
+### P2 — confirmed FULL PASS (latest result)
+Hardware: ESP32-C3 SuperMini + R503; Serial 115200; R503 UART 57600.
+Boot diagnostics:
+```
+P2 LOCAL ENROLLMENT TEST
+R503: OK
+PARAMETERS: OK status=0x0004 system_id=0x0000 capacity=200 security=3 packet_len=128 baud=57600
+TEMPLATE_COUNT: 0
+Commands: HELP | INFO | COUNT | ENROLL <slot>
+Safety: enrollment is allowed only when TEMPLATE_COUNT is 0.
+This test does not delete templates.
+```
+Enrollment log:
+```
+TEMPLATE_COUNT: 0
+DATABASE_EMPTY: confirmed; target_slot=1
+WARNING: this test writes ONE new template to the requested slot.
+P2: Place finger (1/2)
+CONVERT_1: OK
+Lift finger completely...
+P2: Place SAME finger again (2/2)
+CONVERT_2: OK
+CREATE_MODEL: OK
+P2_RESULT: PASS stored_slot=1
+TEMPLATE_COUNT: 1
+```
+After fully powering off and on again, boot and COUNT both reported `TEMPLATE_COUNT: 1`. Thus the template persisted across a power cycle.
+- P2 final result: **PASS FULL** for local enrollment and persistence.
+- Slot 1 is now occupied by the test fingerprint and MUST NOT be enrolled over or deleted during P3.
+- Sensor reports capacity 200, security 3, packet length 128, baud 57600, status 0x0004, system_id 0x0000.
+- Build/upload logs were not supplied as separate evidence; report them as NOT RECORDED, not PASS.
+- Important debugging history: previous P2 code called `loadModel(slot)` to infer whether a slot was empty. Sensor returned code 12 (`FINGERPRINT_DBRANGEFAIL`) and code aborted before writing. Do not treat code 12 as proof that slot is empty or occupied. The revised safe test uses total `TEMPLATE_COUNT == 0` as a conservative whole-database-empty condition. It is not a per-slot occupancy map and should not be generalized to a nonempty production database. Do not run `ENROLL 1` again.
+- P2 code fix commit previously reported: `3d1a940d1af4e5c017cb1a6dd3c3353c0a80f17b` (verify branch head if referencing later).
+
+## 8. Current next step: P3
+
+- P3 should use the existing template at **slot 1**.
+- Test same enrolled finger: `fingerFastSearch()` should find the match and return slot 1 (and confidence score if library exposes it).
+- Test a different/unregistered finger: should return NOTFOUND / no match.
+- Confirm `TEMPLATE_COUNT` remains 1 before and after P3.
+- P3 must be read-only: do not enroll, delete, overwrite or modify templates.
+- User has agreed to proceed to P3 after recording P2 results.
+- Keep test steps explicit: present finger only when prompted; test registered and unregistered fingers separately; preserve slot 1.
+
+## 9. Current state summary and strict cautions
+
+- P0: PASS.
+- P1: PASS (different-finger test not recorded).
+- P2: PASS FULL (one template stored in slot 1 and survives power cycle).
+- P3, P4, P5: not yet tested.
+- Template slot 1 is occupied and reserved for P3.
+- No template deletion has been performed; no deletion function should be introduced casually.
+- P2 enrollment writes persistent biometric data. Warn before any write and require a confirmed empty slot/database.
+- A global template count of zero only proves database empty; when count > 0, a per-slot map/verified occupancy mechanism is needed before selecting another slot. Never rely on `loadModel()` error code 12 as an empty-slot test.
+- Do not mix Fleet Device ESP32-S3 pin assignments (e.g. schematic IO11/IO12 for R503) with Enrolment Device ESP32-C3 GPIO4/GPIO5.
+- The original four-page schematic is a separate Fleet Device Rev 1.2 design; the Enrolment Device is a newly defined ESP32-C3/OLED/R503 USB terminal.
+- For future continuation, first inspect current repo state/files before editing; preserve the user's main-branch workflow unless they request a branch.
