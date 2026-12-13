@@ -9,10 +9,12 @@ HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT, &Wire, -1);
 
-volatile bool wakeEvent = false;
+volatile bool wakeInterruptPending = false;
 bool oledOK = false;
 bool ready = false;
 bool sleeping = false;
+bool wakeSignalLatched = false;
+uint32_t wakeHighSince = 0;
 uint32_t activityAt = 0;
 String line;
 
@@ -20,8 +22,12 @@ String line;
 // in HardwareConfig::DISPLAY_SLEEP_MS.
 constexpr uint32_t P5_DISPLAY_SLEEP_MS = 2UL * 60UL * 1000UL;
 
+// Require a short stable HIGH interval before accepting another touch.
+// This prevents repeated events while the sensor's active-LOW signal is held.
+constexpr uint32_t WAKE_RELEASE_STABLE_MS = 30UL;
+
 void IRAM_ATTR wakeISR() {
-  wakeEvent = true;
+  wakeInterruptPending = true;
 }
 
 void draw(const char *a, const char *b = "") {
@@ -57,10 +63,11 @@ void process(String s) {
   if (u == "PING") {
     Serial.println("ENROLL/1 PONG");
   } else if (u == "INFO") {
-    Serial.printf("ENROLL/1 INFO oled=%s r503=%s sleep=%s\n",
+    Serial.printf("ENROLL/1 INFO oled=%s r503=%s sleep=%s wakeup=%s\n",
                   oledOK ? "ok" : "error",
                   ready ? "ok" : "error",
-                  sleeping ? "yes" : "no");
+                  sleeping ? "yes" : "no",
+                  digitalRead(Pins::R503_WAKEUP) == LOW ? "low" : "high");
   } else if (u == "START_ENROLLMENT") {
     draw("Enrollment started", "Follow dashboard");
     Serial.println("ENROLL/1 ACK START_ENROLLMENT");
@@ -115,6 +122,7 @@ void setup() {
   ready = finger.verifyPassword();
 
   pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
+  wakeSignalLatched = (digitalRead(Pins::R503_WAKEUP) == LOW);
   attachInterrupt(digitalPinToInterrupt(Pins::R503_WAKEUP), wakeISR, FALLING);
 
   draw("P5 System test", "Waiting dashboard");
@@ -122,8 +130,12 @@ void setup() {
 
   Serial.printf("OLED: %s\n", oledOK ? "OK" : "FAIL");
   Serial.printf("R503: %s\n", ready ? "OK" : "FAIL");
+  Serial.printf("R503_WAKEUP: GPIO%u initial=%s\n",
+                Pins::R503_WAKEUP,
+                wakeSignalLatched ? "LOW" : "HIGH");
   Serial.println("ENROLL/1 READY version=1.0 stage=P5");
   Serial.println("Commands: ENROLL/1 PING | INFO | START_ENROLLMENT | PROMPT PLACE_FINGER | PROMPT PLACE_AGAIN | PROMPT SUCCESS | PROMPT FAILED | END_ENROLLMENT | COUNT");
+  Serial.println("Wake: interrupt + active-low polling; one event per LOW pulse.");
   Serial.println("Safety: simulation only; no fingerprint template writes.");
 }
 
@@ -142,13 +154,43 @@ void loop() {
     }
   }
 
-  bool touched = false;
+  // Consume the ISR flag atomically. Polling the active-LOW level in parallel
+  // catches a signal that remains LOW even if its falling edge was missed.
+  bool interruptSeen = false;
   noInterrupts();
-  if (wakeEvent) {
-    wakeEvent = false;
-    touched = true;
+  if (wakeInterruptPending) {
+    wakeInterruptPending = false;
+    interruptSeen = true;
   }
   interrupts();
+
+  const uint32_t now = millis();
+  const bool wakePinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
+  bool touched = false;
+
+  if (wakePinLow) {
+    wakeHighSince = 0;
+    if (!wakeSignalLatched) {
+      wakeSignalLatched = true;
+      touched = true;
+    }
+  } else {
+    if (wakeSignalLatched) {
+      if (wakeHighSince == 0) wakeHighSince = now;
+      if (now - wakeHighSince >= WAKE_RELEASE_STABLE_MS) {
+        wakeSignalLatched = false;
+        wakeHighSince = 0;
+      }
+    }
+  }
+
+  // A short LOW pulse may have ended before polling observed it; the ISR flag
+  // preserves that edge. The latch suppresses duplicate handling of one pulse.
+  if (interruptSeen && !wakeSignalLatched) {
+    wakeSignalLatched = true;
+    wakeHighSince = 0;
+    touched = true;
+  }
 
   if (touched) {
     active();
