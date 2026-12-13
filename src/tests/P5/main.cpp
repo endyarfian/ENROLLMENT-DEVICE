@@ -17,6 +17,7 @@ bool sleeping = false;
 bool wakeSignalLatched = false;
 uint32_t wakeHighSince = 0;
 uint32_t activityAt = 0;
+bool lastWakePinLow = false;
 String line;
 
 // P5-only test timeout: 30 seconds. Production baseline remains 10 minutes
@@ -126,6 +127,7 @@ void setup() {
 
   pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
   wakeSignalLatched = (digitalRead(Pins::R503_WAKEUP) == LOW);
+  lastWakePinLow = wakeSignalLatched;
   attachInterrupt(digitalPinToInterrupt(Pins::R503_WAKEUP), wakeISR, FALLING);
 
   draw("P5 System test", "Waiting dashboard");
@@ -167,6 +169,17 @@ void loop() {
   const uint32_t now = millis();
   const bool wakePinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
   bool touched = false;
+
+  // Diagnostic: report the physical GPIO6 level whenever it changes.
+  // This distinguishes a firmware event-handling problem from a sensor/
+  // wiring problem where the R503 WAKEUP output never changes level.
+  if (wakePinLow != lastWakePinLow) {
+    Serial.printf("ENROLL/1 DIAG wakeup_gpio6=%s irq_count=%lu sleeping=%s\\n",
+                  wakePinLow ? "LOW" : "HIGH",
+                  (unsigned long)irqCount,
+                  sleeping ? "yes" : "no");
+    lastWakePinLow = wakePinLow;
+  }
 
   if (irqCount != handledWakeInterruptCount) {
     handledWakeInterruptCount = irqCount;
