@@ -100,24 +100,47 @@ void verifyFingerprint() {
   }
 }
 
+void printHelp() {
+  Serial.println("Commands: VERIFY | COUNT | HELP");
+  Serial.println("Safety: read-only; no enroll, delete, or overwrite commands.");
+}
+
 void setup() {
   Serial.begin(HardwareConfig::USB_BAUD);
-  delay(800);
+
+  // Match the proven P2 startup sequence: allow native USB CDC to attach
+  // before printing the boot report. The timeout keeps standalone boot finite.
+  const uint32_t serialWaitStart = millis();
+  while (!Serial && millis() - serialWaitStart < 8000UL) {
+    delay(10);
+  }
+  delay(150);
+
+  Serial.println();
+  Serial.println("P3 FINGERPRINT VERIFICATION TEST — READ ONLY");
+  Serial.println("USB_SERIAL: READY");
+  Serial.printf("EXPECTED_REGISTERED_SLOT: %u\n", EXPECTED_TEST_SLOT);
+
   FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
                      Pins::R503_RX, Pins::R503_TX);
   finger.begin(HardwareConfig::R503_BAUD);
-  ready = finger.verifyPassword();
 
-  Serial.println("\nP3 FINGERPRINT VERIFICATION TEST — READ ONLY");
+  Serial.println("R503: CHECKING");
+  ready = finger.verifyPassword();
   Serial.printf("R503: %s\n", ready ? "OK" : "FAIL");
-  Serial.printf("EXPECTED_REGISTERED_SLOT: %u\n", EXPECTED_TEST_SLOT);
-  Serial.println("Commands: VERIFY | COUNT | HELP");
-  Serial.println("Safety: this test never enrolls, deletes, or overwrites templates.");
 
   if (ready) {
     uint16_t count = 0;
-    if (readTemplateCount(count)) Serial.printf("TEMPLATE_COUNT: %u\n", count);
+    if (readTemplateCount(count)) {
+      Serial.printf("TEMPLATE_COUNT: %u\n", count);
+    } else {
+      Serial.println("TEMPLATE_COUNT: UNAVAILABLE");
+    }
+  } else {
+    Serial.println("TEMPLATE_COUNT: NOT_CHECKED");
   }
+
+  printHelp();
 }
 
 void loop() {
@@ -128,13 +151,18 @@ void loop() {
   command.toUpperCase();
 
   if (command == "HELP") {
-    Serial.println("VERIFY = read-only fingerprint search; COUNT = read template count.");
+    printHelp();
   } else if (command == "VERIFY") {
     verifyFingerprint();
   } else if (command == "COUNT") {
     uint16_t count = 0;
-    if (readTemplateCount(count)) Serial.printf("TEMPLATE_COUNT: %u\n", count);
+    if (ready && readTemplateCount(count)) {
+      Serial.printf("TEMPLATE_COUNT: %u\n", count);
+    } else if (!ready) {
+      Serial.println("ERROR: sensor_not_ready");
+    }
   } else if (command.length()) {
     Serial.println("ERROR: unknown_command");
+    printHelp();
   }
 }
