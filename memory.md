@@ -269,6 +269,22 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 - Preserve slot 1; do not run P2 enrollment or any delete operation.
 
 
+## 9. Current state summary and strict cautions
+
+- P0: PASS.
+- P1: PASS (different-finger test not recorded).
+- P2: PASS FULL (one template stored in slot 1 and survives power cycle).
+- P3: PASS FULL (6/6 registered-finger matches, 1/1 unregistered-finger rejection, template count remained 1; read-only).
+- P4: PASS with USB CDC reconnect/boot-log visibility caveat (see Section 10).
+- P5: PASS for tested host-command prompt simulation, R503 touch, 2-minute test-only OLED sleep/wake, USB command responsiveness, and template preservation; see Section 10.
+- Template slot 1 is occupied and reserved for P3.
+- No template deletion has been performed; no deletion function should be introduced casually.
+- P2 enrollment writes persistent biometric data. Warn before any write and require a confirmed empty slot/database.
+- A global template count of zero only proves database empty; when count > 0, a per-slot map/verified occupancy mechanism is needed before selecting another slot. Never rely on `loadModel()` error code 12 as an empty-slot test.
+- Do not mix Fleet Device ESP32-S3 pin assignments (e.g. schematic IO11/IO12 for R503) with Enrolment Device ESP32-C3 GPIO4/GPIO5.
+- The original four-page schematic is a separate Fleet Device Rev 1.2 design; the Enrolment Device is a newly defined ESP32-C3/OLED/R503 USB terminal.
+- For future continuation, first inspect current repo state/files before editing; preserve the user's main-branch workflow unless they request a branch.
+
 ## 10. P4 and P5 — latest hardware test results (14 December 2026)
 
 ### P4 — Serial protocol smoke test
@@ -295,18 +311,3 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 - P5 hardware result: PASS for the tested simulation flow, touch detection, sleep/wake, USB responsiveness, and template preservation.
 - Build/upload: not separately recorded as distinct PlatformIO output.
 - Not included in P5 PASS: actual dashboard Web Serial integration, server communication, biometric transfer/encryption, random idle character animation, and love/angry animation assets.
-
-## 9. Current state summary and strict cautions
-
-- P0: PASS.
-- P1: PASS (different-finger test not recorded).
-- P2: PASS FULL (one template stored in slot 1 and survives power cycle).
-- P3: PASS FULL (6/6 registered-finger matches, 1/1 unregistered-finger rejection, template count remained 1; read-only).
-- P4: PASS (serial protocol smoke test; see Section 10).\n- P5: PASS for tested host-command prompt simulation, R503 touch, 2-minute test-only OLED sleep/wake, USB command responsiveness, and template preservation; see Section 10.
-- Template slot 1 is occupied and reserved for P3.
-- No template deletion has been performed; no deletion function should be introduced casually.
-- P2 enrollment writes persistent biometric data. Warn before any write and require a confirmed empty slot/database.
-- A global template count of zero only proves database empty; when count > 0, a per-slot map/verified occupancy mechanism is needed before selecting another slot. Never rely on `loadModel()` error code 12 as an empty-slot test.
-- Do not mix Fleet Device ESP32-S3 pin assignments (e.g. schematic IO11/IO12 for R503) with Enrolment Device ESP32-C3 GPIO4/GPIO5.
-- The original four-page schematic is a separate Fleet Device Rev 1.2 design; the Enrolment Device is a newly defined ESP32-C3/OLED/R503 USB terminal.
-- For future continuation, first inspect current repo state/files before editing; preserve the user's main-branch workflow unless they request a branch.
