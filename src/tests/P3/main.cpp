@@ -66,7 +66,10 @@ void verifyFingerprint() {
     return;
   }
 
-  result = finger.fingerFastSearch();
+  // R503 rejects the Adafruit high-speed search command (0x1B) with 0xFC.
+  // Use the standard Search command (0x04), searching the full library from slot 1.
+  Serial.println("SEARCH_METHOD: STANDARD (0x04)");
+  result = finger.fingerSearch(1);
   uint16_t countAfter = 0;
   const bool countReadable = readTemplateCount(countAfter);
   if (countReadable) {
@@ -95,7 +98,7 @@ void verifyFingerprint() {
       Serial.println("P3_RESULT: FAIL count_changed_or_unavailable");
     }
   } else {
-    Serial.printf("SEARCH_FAIL: %u\n", result);
+    Serial.printf("SEARCH_FAIL: %u (0x%02X)\n", result, result);
     Serial.println("P3_RESULT: FAIL search_error");
   }
 }
