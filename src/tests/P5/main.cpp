@@ -1,6 +1,7 @@
 // P5 - Enrollment UI / host-command smoke test
-// Revision: tuned single-touch wake (IRQ latch + level polling + redraw on wake)
-// IRQ state is protected with an ESP32 critical-section mux.
+// Revision: responsive single-touch wake
+// Wake paths: GPIO6 FALLING IRQ, GPIO6 level polling, and R503 getImage()
+// fallback while the OLED is sleeping.
 //
 // No fingerprint template is written, searched or deleted in this stage.
 
@@ -15,11 +16,10 @@ HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
 Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT, &Wire, -1);
 
-// P5-only test timeout. Production baseline stays in HardwareConfig::DISPLAY_SLEEP_MS.
 constexpr uint32_t P5_DISPLAY_SLEEP_MS = 30UL * 1000UL;
-
-// Keep the existing debounce from the version already tested on hardware.
 constexpr uint32_t TOUCH_DEBOUNCE_MS = 150;
+constexpr uint32_t SENSOR_POLL_MS = 150;
+constexpr uint32_t SLEEP_HEARTBEAT_MS = 5000;
 
 volatile bool touchIrqLatched = false;
 volatile uint32_t touchIrqCount = 0;
@@ -28,11 +28,15 @@ portMUX_TYPE touchMux = portMUX_INITIALIZER_UNLOCKED;
 bool oledOK = false;
 bool sensorReady = false;
 bool displaySleeping = false;
-
 bool pinWasLow = false;
 bool anyTouchYet = false;
+
 uint32_t lastTouchAt = 0;
 uint32_t activityAt = 0;
+uint32_t lastSensorPollAt = 0;
+uint32_t lastHeartbeatAt = 0;
+uint32_t sensorPollCount = 0;
+uint8_t lastSensorCode = 0xFE;
 
 String screenLine1;
 String screenLine2;
@@ -41,7 +45,6 @@ String rxLine;
 // ---------------------------------------------------------------- IRQ helpers
 
 void IRAM_ATTR touchISR() {
-  // Keep ISR work minimal. Protect shared state against loop-side access.
   portENTER_CRITICAL_ISR(&touchMux);
   touchIrqLatched = true;
   touchIrqCount = touchIrqCount + 1;
@@ -90,7 +93,6 @@ bool wakeDisplay() {
 
   displaySleeping = false;
   if (oledOK) {
-    // Restore the framebuffer, then enable the OLED panel.
     renderScreen();
     oled.ssd1306_command(SSD1306_DISPLAYON);
   }
@@ -107,12 +109,19 @@ void sleepDisplay() {
 
 // ---------------------------------------------------------------- touch
 
-bool detectTouch(const char *&source) {
+bool acceptTouch() {
+  const uint32_t now = millis();
+  if (anyTouchYet && (now - lastTouchAt) < TOUCH_DEBOUNCE_MS) {
+    return false;
+  }
+  anyTouchYet = true;
+  lastTouchAt = now;
+  return true;
+}
+
+bool detectGpioTouch(const char *&source) {
   bool irq = false;
   uint32_t irqCountSnapshot = 0;
-
-  // Atomically consume the IRQ latch. An interrupt arriving after this
-  // critical section remains latched for the next loop iteration.
   takeTouchIrq(irq, irqCountSnapshot);
 
   const bool pinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
@@ -126,20 +135,30 @@ bool detectTouch(const char *&source) {
   }
   pinWasLow = pinLow;
 
-  // Keep the display awake while a finger is resting on the sensor.
   if (pinLow) activityAt = millis();
-
   if (!irq && !polledEdge) return false;
-
-  const uint32_t now = millis();
-  if (anyTouchYet && (now - lastTouchAt) < TOUCH_DEBOUNCE_MS) {
-    return false;
-  }
-
-  anyTouchYet = true;
-  lastTouchAt = now;
+  if (!acceptTouch()) return false;
 
   source = (irq && polledEdge) ? "irq+poll" : (irq ? "irq" : "poll");
+  return true;
+}
+
+// R503 image capture is used only as a fallback while the OLED sleeps.
+// It does not create, search, store, or delete a fingerprint template.
+bool detectSensorTouch(const char *&source) {
+  if (!displaySleeping || !sensorReady) return false;
+
+  const uint32_t now = millis();
+  if (now - lastSensorPollAt < SENSOR_POLL_MS) return false;
+  lastSensorPollAt = now;
+
+  lastSensorCode = finger.getImage();
+  sensorPollCount++;
+
+  if (lastSensorCode != FINGERPRINT_OK) return false;
+  if (!acceptTouch()) return false;
+
+  source = "sensor";
   return true;
 }
 
@@ -238,7 +257,6 @@ void setup() {
   pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
   pinWasLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
 
-  // Clear shared IRQ state before enabling the interrupt.
   portENTER_CRITICAL(&touchMux);
   touchIrqLatched = false;
   touchIrqCount = 0;
@@ -255,7 +273,7 @@ void setup() {
                 Pins::R503_WAKEUP, pinWasLow ? "LOW" : "HIGH");
   Serial.println("ENROLL/1 READY version=1.0 stage=P5");
   Serial.println("Commands: ENROLL/1 PING | INFO | START_ENROLLMENT | PROMPT PLACE_FINGER | PROMPT PLACE_AGAIN | PROMPT SUCCESS | PROMPT FAILED | END_ENROLLMENT | COUNT");
-  Serial.printf("Wake: R503 FALLING IRQ latch + GPIO level polling; display sleep after %lu s idle.\n",
+  Serial.printf("Wake: R503 touch via FALLING IRQ + GPIO polling + sensor getImage() fallback; display sleep after %lu s idle.\n",
                 (unsigned long)(P5_DISPLAY_SLEEP_MS / 1000UL));
   Serial.println("Safety: simulation only; no fingerprint template writes.");
 }
@@ -264,7 +282,10 @@ void loop() {
   pollUsbConsole();
 
   const char *source = "";
-  if (detectTouch(source)) {
+  bool touched = detectGpioTouch(source);
+  if (!touched) touched = detectSensorTouch(source);
+
+  if (touched) {
     const bool wasAsleep = wakeDisplay();
     Serial.println("ENROLL/1 EVENT touch_detected");
     Serial.printf("ENROLL/1 DIAG touch source=%s woke=%s irq_count=%lu\n",
@@ -273,10 +294,18 @@ void loop() {
     showText("Finger detected", "Dashboard controls");
   }
 
-  // Never sleep while a finger is resting on the sensor (GPIO6 LOW).
   if (oledOK && !displaySleeping && !pinWasLow &&
       (millis() - activityAt) >= P5_DISPLAY_SLEEP_MS) {
     sleepDisplay();
+  }
+
+  if (displaySleeping && (millis() - lastHeartbeatAt) >= SLEEP_HEARTBEAT_MS) {
+    lastHeartbeatAt = millis();
+    Serial.printf("ENROLL/1 DIAG sleeping gpio6=%s irq_count=%lu sensor_polls=%lu last_getimage=0x%02X\n",
+                  digitalRead(Pins::R503_WAKEUP) == LOW ? "LOW" : "HIGH",
+                  (unsigned long)getTouchIrqCount(),
+                  (unsigned long)sensorPollCount,
+                  lastSensorCode);
   }
 
   delay(2);
