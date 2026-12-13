@@ -12,6 +12,10 @@
 - Do not run P2 enrollment again and do not delete any template.
 - Expected template count before P3: **1**.
 
+## Search command compatibility
+
+- P3 uses the R503 standard Search instruction (`0x04`) through `fingerSearch(1)`. Do not substitute `fingerFastSearch()` / High Speed Search (`0x1B`): this R503 firmware reports `0xFC` (unsupported command) for that instruction.
+
 ## Procedure
 
 1. Build and upload P3. Open the serial monitor at 115200 baud.
