@@ -16,6 +16,10 @@ bool sleeping = false;
 uint32_t activityAt = 0;
 String line;
 
+// P5-only test timeout: 2 minutes. Production baseline remains 10 minutes
+// in HardwareConfig::DISPLAY_SLEEP_MS.
+constexpr uint32_t P5_DISPLAY_SLEEP_MS = 2UL * 60UL * 1000UL;
+
 void IRAM_ATTR wakeISR() {
   wakeEvent = true;
 }
@@ -153,7 +157,7 @@ void loop() {
   }
 
   if (oledOK && !sleeping &&
-      millis() - activityAt >= HardwareConfig::DISPLAY_SLEEP_MS) {
+      millis() - activityAt >= P5_DISPLAY_SLEEP_MS) {
     oled.ssd1306_command(SSD1306_DISPLAYOFF);
     sleeping = true;
     Serial.println("ENROLL/1 EVENT display_sleep");
