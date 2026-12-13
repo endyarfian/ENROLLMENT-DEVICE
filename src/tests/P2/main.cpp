@@ -2,7 +2,7 @@
 #include <Adafruit_Fingerprint.h>
 #include "pin_config.h"
 HardwareSerial FingerSerial(1); Adafruit_Fingerprint finger(&FingerSerial);
-bool ready=false;
+bool ready=false; uint16_t sensorCapacity=0;
 uint8_t waitImage(const char* prompt){
   Serial.println(prompt);
   uint32_t start=millis();
@@ -11,7 +11,7 @@ uint8_t waitImage(const char* prompt){
 }
 void enrollAt(uint16_t slot){
   if(!ready){Serial.println("P2_RESULT: FAIL sensor_not_ready");return;}
-  if(slot<1 || slot>200){Serial.println("ERROR: slot_must_be_1_to_200");return;}
+  if(slot<1 || slot>sensorCapacity){Serial.printf("ERROR: slot_out_of_range valid=1..%u\\n",sensorCapacity);return;}
   Serial.println("WARNING: this test writes ONE new template to the requested slot.");
   uint8_t r=finger.loadModel(slot);
   if(r==FINGERPRINT_OK){Serial.println("ABORT: SLOT_OCCUPIED; no data changed");return;}
