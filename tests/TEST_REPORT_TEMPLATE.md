@@ -20,8 +20,8 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
 | P1 | NOT RECORDED | NOT RECORDED | PASS | PASS |
 | P2 | NOT RECORDED | NOT RECORDED | PASS | PASS |
 | P3 | SUCCESS (user supplied PlatformIO build output for corrected P3) | SUCCESS (user supplied upload completion earlier) | PASS | PASS FULL |
-| P4 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
-| P5 | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| P4 | NOT RECORDED | NOT RECORDED | PASS (USB CDC reconnect boot-log caveat) | PASS with caveat |
+| P5 | NOT RECORDED | NOT RECORDED | PASS (host-command simulation, touch, sleep/wake, template preservation) | PASS |
 
 ## P0 — OLED, R503 UART, WAKEUP and sleep/wake
 - OLED initializes: PASS (oled=ok)
@@ -83,15 +83,19 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
 - Build/upload: user supplied successful PlatformIO P3 build and upload output before final test run; final corrected source was then used for the supplied successful verification logs.
 - Notes: the 6 registered-finger attempts exceed the test plan minimum of 5.
 
-## P4
-- PING/PONG:
-- INFO:
-- COUNT:
-- CAPTURE:
-- Unknown command handling:
-- USB reconnect:
-- Template count unchanged:
-- Notes/log:
+## P4 — USB ENROLL/1 protocol — PASS with USB CDC boot-log caveat
+- Boot/USB CDC and R503 initialization: PASS on initial boot (`USB_SERIAL: READY`, `R503: OK`).
+- PING/PONG: PASS.
+- INFO: PASS (`r503=ready protocol=1`).
+- COUNT: PASS (`value=1`).
+- CAPTURE: PASS (`EVENT place_finger`, `CAPTURE_OK temporary=true`); read-only temporary feature conversion.
+- Unknown command handling: PASS (`ERROR unknown_command`).
+- Repeated PING: PASS (3/3 responses).
+- Long input: PASS; 121-character test returned `ENROLL/1 ERROR line_too_long`.
+- USB disconnect/reconnect: command channel recovered and remained responsive. A transient Windows/PlatformIO `ClearCommError` occurred and boot banner/`R503: OK` was not consistently captured after reconnect/reset; subsequent INFO, COUNT, and PING all worked. Record this as a boot-log visibility caveat, not a confirmed R503 failure.
+- Template count before/after CAPTURE and parser tests: **1**; database integrity PASS.
+- Build/upload: NOT RECORDED as separate PlatformIO output.
+- Final P4 hardware result: **PASS with USB CDC reconnect/boot-log caveat**.
 
 ## P5 — Enrollment UI / host-command simulation — PASS (hardware test)
 - Boot/USB CDC: PASS (`USB_SERIAL: READY`).
