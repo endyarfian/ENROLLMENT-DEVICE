@@ -93,18 +93,26 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
 - Template count unchanged:
 - Notes/log:
 
-## P5
-- READY banner:
-- START_ENROLLMENT acknowledgment:
-- PLACE_FINGER prompt:
-- PLACE_AGAIN prompt:
-- SUCCESS prompt:
-- FAILED prompt:
-- END_ENROLLMENT acknowledgment:
-- Touch event:
-- Display sleep/wake:
-- USB remains responsive:
-- Notes/log:
+## P5 — Enrollment UI / host-command simulation — PASS (hardware test)
+- Boot/USB CDC: PASS (`USB_SERIAL: READY`).
+- OLED initialization: PASS (`OLED: OK`).
+- R503 initialization: PASS (`R503: OK`).
+- READY banner: PASS (`ENROLL/1 READY version=1.0 stage=P5`).
+- Host-command enrollment flow: PASS; user confirmed the following dashboard-simulator prompts appeared as expected:
+  - `ENROLL/1 START_ENROLLMENT`: enrollment starts and follows dashboard.
+  - `ENROLL/1 PROMPT PLACE_FINGER`: OLED says to place finger.
+  - `ENROLL/1 PROMPT PLACE_AGAIN`: OLED says lift finger, then place again.
+  - `ENROLL/1 PROMPT SUCCESS`: OLED reports enrollment successful.
+  - `ENROLL/1 PROMPT FAILED`: OLED reports enrollment failed / try again.
+  - `ENROLL/1 END_ENROLLMENT`: OLED returns to ready / waiting for dashboard.
+- R503 touch event: PASS (`ENROLL/1 EVENT touch_detected`); OLED displayed `Finger detected`.
+- P5 display sleep: PASS (`ENROLL/1 EVENT display_sleep`) after 2-minute P5-only idle timeout.
+- Display wake: PASS (`ENROLL/1 EVENT display_wake`) after R503 touch.
+- USB command channel after sleep/wake: PASS; subsequent COUNT command responded.
+- Template count after all P5 tests: **1** (`ENROLL/1 COUNT value=1`); database integrity PASS, no template write/delete.
+- Build/upload: NOT RECORDED as separate PlatformIO output; do not infer from hardware log.
+- Scope limitation: P5 is a serial-terminal/dashboard simulation, not actual browser Web Serial integration or server enrollment. Random idle/love/angry character animations and biometric upload/download remain future work.
+- Final P5 hardware result: **PASS** for the tested host prompt flow, touch, sleep/wake, USB responsiveness, and template preservation.
 
 ## Errors and attachments
 Paste full error output here. Do not send only the last compiler error line; include the first compiler error and surrounding context.
