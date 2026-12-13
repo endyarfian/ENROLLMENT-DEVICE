@@ -132,7 +132,7 @@ void setup() {
                 digitalRead(Pins::R503_WAKEUP) == LOW ? "LOW" : "HIGH");
   Serial.println("ENROLL/1 READY version=1.0 stage=P5");
   Serial.println("Commands: ENROLL/1 PING | INFO | START_ENROLLMENT | PROMPT PLACE_FINGER | PROMPT PLACE_AGAIN | PROMPT SUCCESS | PROMPT FAILED | END_ENROLLMENT | COUNT");
-  Serial.println("Wake: counted FALLING interrupts + active-low polling fallback.");
+  Serial.println("Wake: P0-proven FALLING interrupt event latch on GPIO6.");
   Serial.println("Safety: simulation only; no fingerprint template writes.");
 }
 
