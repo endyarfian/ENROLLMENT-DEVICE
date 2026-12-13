@@ -1,6 +1,6 @@
 # Enrolment Device 1.0
 
-Firmware for the USB-connected fingerprint enrollment terminal used by Fleet Device 2.0.
+USB-connected fingerprint enrollment terminal for Fleet Device 2.0.
 
 ## Hardware baseline
 
@@ -8,7 +8,7 @@ Firmware for the USB-connected fingerprint enrollment terminal used by Fleet Dev
 - 0.96-inch 128x64 I2C OLED (SSD1306 assumed; verify controller/address)
 - Standard 3.3 V GROW R503 fingerprint sensor
 - USB-C native USB CDC serial
-- PlatformIO with Arduino framework
+- PlatformIO + Arduino framework
 
 ## Baseline pinout
 
@@ -23,22 +23,41 @@ Firmware for the USB-connected fingerprint enrollment terminal used by Fleet Dev
 | GND | All grounds | Common ground |
 | USB-C | Computer | USB CDC |
 
-Verify the exact sensor model, connector pin numbering, board silkscreen and OLED controller before wiring. This baseline is for standard 3.3 V R503, not R503-5V. Never identify connector pins by wire color. GPIO18/19 are reserved for native USB; avoid boot-strapping pins. Confirm the 3.3 V regulator capacity and add local sensor decoupling.
+Verify exact sensor model, connector pin numbering, board silkscreen and OLED controller before wiring. This baseline is for standard 3.3 V R503, not R503-5V. Never identify connector pins by wire color. Confirm regulator capacity and local sensor decoupling.
 
-## Firmware stages
+## P0–P5 test firmware
 
-- P0: OLED, R503 UART detection, WAKEUP touch, display sleep/wake.
-- P1: read-only image capture and feature conversion into temporary buffer 1.
-- Later: dashboard-controlled enrollment and ENROLL/1 protocol.
+Each stage has its own source folder under `src/tests/` and a test checklist under `tests/`. Select one environment at a time in PlatformIO.
 
-## Build
+| Stage | Purpose | Build environment | Persistent template writes |
+|---|---|---|---|
+| P0 | OLED, R503 handshake, WAKEUP, sleep/wake | `p0` | No |
+| P1 | Read-only image capture + temporary feature conversion | `p1` | No |
+| P2 | Enroll one test finger into a confirmed empty slot | `p2` | Yes, one slot |
+| P3 | Search/verify enrolled finger | `p3` | No |
+| P4 | USB serial `ENROLL/1` protocol smoke test | `p4` | No |
+| P5 | Host-command/display workflow smoke test | `p5` | No |
 
-Open this repository in VS Code with PlatformIO. Build and upload the enrolment_device environment, then open the serial monitor at 115200 baud.
+### Build and upload
 
-The esp32-c3-devkitm-1 target and USB CDC flags are initial settings for this board baseline, not yet validated against every SuperMini clone. This project has not yet been locally compiled or hardware-tested by the assistant.
+In VS Code PlatformIO, select the matching environment (e.g. `p0`) and run Build, then Upload. Or use the PlatformIO CLI:
 
-## P1 test
+```bash
+pio run -e p0
+pio run -e p1
+pio run -e p2
+pio run -e p3
+pio run -e p4
+pio run -e p5
+pio run -e p0 -t upload
+```
 
-Serial commands: HELP, INFO, COUNT, CAPTURE. Place the same finger and run CAPTURE three times, lifting the finger between attempts. A successful run prints IMAGE_CAPTURE: OK, FEATURE_CONVERSION: OK and P1_RESULT: PASS.
+Open Serial Monitor at 115200 baud. Use the matching checklist in `tests/Px/TEST_PLAN.md`.
 
-P1 does not create, store, search, delete or clear templates. COUNT only reads the existing count. Feature conversion uses temporary sensor buffer 1.
+**Important:** P2 writes a template to the selected slot. Use a dedicated test sensor or a slot confirmed empty; never use an operator's slot. The P2 firmware checks the slot before writing and aborts if it reports occupied or cannot be checked safely. Do not erase templates as part of routine testing.
+
+The ESP32-C3 target and USB CDC flags are initial settings for this SuperMini baseline. Build and hardware compatibility still need to be confirmed on the user's exact board and sensor. The code has not been locally compiled or independently hardware-tested by the assistant.
+
+## Not included yet
+
+P5 is a device-side serial/display smoke test, not production dashboard integration. Random idle character animation, love/angry animation assets, real browser Web Serial integration, authenticated server transfer, encrypted template packages, and production enrollment workflow remain future implementation stages.
