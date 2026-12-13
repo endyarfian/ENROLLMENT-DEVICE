@@ -4,29 +4,160 @@
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_Fingerprint.h>
 #include "pin_config.h"
-HardwareSerial FingerSerial(1);Adafruit_Fingerprint finger(&FingerSerial);
-Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH,HardwareConfig::OLED_HEIGHT,&Wire,-1);
-volatile bool wakeEvent=false;bool oledOK=false,ready=false,sleeping=false;uint32_t activityAt=0;String line;
-void IRAM_ATTR wakeISR(){wakeEvent=true;}
-void draw(const char*a,const char*b=""){if(!oledOK||sleeping)return;oled.clearDisplay();oled.setTextColor(SSD1306_WHITE);oled.setTextSize(1);oled.setCursor(0,0);oled.println(a);oled.println(b);oled.display();}
-void active(){activityAt=millis();if(sleeping&&oledOK){oled.ssd1306_command(SSD1306_DISPLAYON);sleeping=false;Serial.println("ENROLL/1 EVENT display_wake");}}
-void process(String s){
- s.trim();if(!s.startsWith("ENROLL/1 "))return;String c=s.substring(9);c.trim();String u=c;u.toUpperCase();active();
- if(u=="PING")Serial.println("ENROLL/1 PONG");
- else if(u=="INFO")Serial.printf("ENROLL/1 INFO oled=%s r503=%s sleep=%s\n",oledOK?"ok":"error",ready?"ok":"error",sleeping?"yes":"no");
- else if(u=="START_ENROLLMENT"){draw("Enrollment started","Follow dashboard");Serial.println("ENROLL/1 ACK START_ENROLLMENT");Serial.println("ENROLL/1 EVENT prompt=PLACE_FINGER");}
- else if(u=="PROMPT PLACE_FINGER"){draw("Tempelkan jari","");Serial.println("ENROLL/1 ACK PROMPT");}
- else if(u=="PROMPT PLACE_AGAIN"){draw("Angkat, lalu","tempelkan lagi");Serial.println("ENROLL/1 ACK PROMPT");}
- else if(u=="PROMPT SUCCESS"){draw("Enrollment","berhasil");Serial.println("ENROLL/1 ACK PROMPT");}
- else if(u=="PROMPT FAILED"){draw("Enrollment gagal","Coba lagi");Serial.println("ENROLL/1 ACK PROMPT");}
- else if(u=="END_ENROLLMENT"){draw("Siap","Menunggu dashboard");Serial.println("ENROLL/1 ACK END_ENROLLMENT");}
- else if(u=="COUNT"){uint8_t r=finger.getTemplateCount();if(r==FINGERPRINT_OK)Serial.printf("ENROLL/1 COUNT value=%u\n",finger.templateCount);else Serial.printf("ENROLL/1 ERROR code=%u\n",r);}
- else Serial.println("ENROLL/1 ERROR unknown_command");
+
+HardwareSerial FingerSerial(1);
+Adafruit_Fingerprint finger(&FingerSerial);
+Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT, &Wire, -1);
+
+volatile bool wakeEvent = false;
+bool oledOK = false;
+bool ready = false;
+bool sleeping = false;
+uint32_t activityAt = 0;
+String line;
+
+void IRAM_ATTR wakeISR() {
+  wakeEvent = true;
 }
-void setup(){Serial.begin(HardwareConfig::USB_BAUD);delay(500);Wire.begin(Pins::OLED_SDA,Pins::OLED_SCL);oledOK=oled.begin(SSD1306_SWITCHCAPVCC,HardwareConfig::OLED_I2C_ADDRESS);FingerSerial.begin(HardwareConfig::R503_BAUD,SERIAL_8N1,Pins::R503_RX,Pins::R503_TX);finger.begin(HardwareConfig::R503_BAUD);ready=finger.verifyPassword();pinMode(Pins::R503_WAKEUP,INPUT_PULLUP);attachInterrupt(digitalPinToInterrupt(Pins::R503_WAKEUP),wakeISR,FALLING);draw("P5 System test","Waiting dashboard");activityAt=millis();Serial.println("ENROLL/1 READY version=1.0 stage=P5");Serial.println("Commands: PING, INFO, START_ENROLLMENT, PROMPT PLACE_FINGER|PLACE_AGAIN|SUCCESS|FAILED, END_ENROLLMENT, COUNT");}
-void loop(){while(Serial.available()){char c=(char)Serial.read();if(c=='\n'||c=='\r'){if(line.length()){process(line);line="";}}else if(line.length()<120)line+=c;else line="";}
- bool touched=false;noInterrupts();if(wakeEvent){wakeEvent=false;touched=true;}interrupts();
- if(touched){active();Serial.println("ENROLL/1 EVENT touch_detected");draw("Finger detected","Dashboard controls");}
- if(oledOK&&!sleeping&&millis()-activityAt>=HardwareConfig::DISPLAY_SLEEP_MS){oled.ssd1306_command(SSD1306_DISPLAYOFF);sleeping=true;Serial.println("ENROLL/1 EVENT display_sleep");}
- delay(2);
+
+void draw(const char *a, const char *b = "") {
+  if (!oledOK || sleeping) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(1);
+  oled.setCursor(0, 0);
+  oled.println(a);
+  oled.println(b);
+  oled.display();
+}
+
+void active() {
+  activityAt = millis();
+  if (sleeping && oledOK) {
+    oled.ssd1306_command(SSD1306_DISPLAYON);
+    sleeping = false;
+    Serial.println("ENROLL/1 EVENT display_wake");
+  }
+}
+
+void process(String s) {
+  s.trim();
+  if (!s.startsWith("ENROLL/1 ")) return;
+
+  String c = s.substring(9);
+  c.trim();
+  String u = c;
+  u.toUpperCase();
+  active();
+
+  if (u == "PING") {
+    Serial.println("ENROLL/1 PONG");
+  } else if (u == "INFO") {
+    Serial.printf("ENROLL/1 INFO oled=%s r503=%s sleep=%s\n",
+                  oledOK ? "ok" : "error",
+                  ready ? "ok" : "error",
+                  sleeping ? "yes" : "no");
+  } else if (u == "START_ENROLLMENT") {
+    draw("Enrollment started", "Follow dashboard");
+    Serial.println("ENROLL/1 ACK START_ENROLLMENT");
+    Serial.println("ENROLL/1 EVENT prompt=PLACE_FINGER");
+  } else if (u == "PROMPT PLACE_FINGER") {
+    draw("Tempelkan jari", "");
+    Serial.println("ENROLL/1 ACK PROMPT");
+  } else if (u == "PROMPT PLACE_AGAIN") {
+    draw("Angkat, lalu", "tempelkan lagi");
+    Serial.println("ENROLL/1 ACK PROMPT");
+  } else if (u == "PROMPT SUCCESS") {
+    draw("Enrollment", "berhasil");
+    Serial.println("ENROLL/1 ACK PROMPT");
+  } else if (u == "PROMPT FAILED") {
+    draw("Enrollment gagal", "Coba lagi");
+    Serial.println("ENROLL/1 ACK PROMPT");
+  } else if (u == "END_ENROLLMENT") {
+    draw("Siap", "Menunggu dashboard");
+    Serial.println("ENROLL/1 ACK END_ENROLLMENT");
+  } else if (u == "COUNT") {
+    uint8_t r = finger.getTemplateCount();
+    if (r == FINGERPRINT_OK) {
+      Serial.printf("ENROLL/1 COUNT value=%u\n", finger.templateCount);
+    } else {
+      Serial.printf("ENROLL/1 ERROR code=%u\n", r);
+    }
+  } else {
+    Serial.println("ENROLL/1 ERROR unknown_command");
+  }
+}
+
+void setup() {
+  Serial.begin(HardwareConfig::USB_BAUD);
+
+  // Use the proven P3/P4 native USB CDC startup sequence.
+  const uint32_t serialWaitStart = millis();
+  while (!Serial && millis() - serialWaitStart < 8000UL) {
+    delay(10);
+  }
+  delay(150);
+
+  Serial.println();
+  Serial.println("P5 ENROLLMENT UI / HOST COMMAND TEST");
+  Serial.println("USB_SERIAL: READY");
+
+  Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
+  oledOK = oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
+
+  FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
+                     Pins::R503_RX, Pins::R503_TX);
+  finger.begin(HardwareConfig::R503_BAUD);
+  ready = finger.verifyPassword();
+
+  pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(Pins::R503_WAKEUP), wakeISR, FALLING);
+
+  draw("P5 System test", "Waiting dashboard");
+  activityAt = millis();
+
+  Serial.printf("OLED: %s\n", oledOK ? "OK" : "FAIL");
+  Serial.printf("R503: %s\n", ready ? "OK" : "FAIL");
+  Serial.println("ENROLL/1 READY version=1.0 stage=P5");
+  Serial.println("Commands: ENROLL/1 PING | INFO | START_ENROLLMENT | PROMPT PLACE_FINGER | PROMPT PLACE_AGAIN | PROMPT SUCCESS | PROMPT FAILED | END_ENROLLMENT | COUNT");
+  Serial.println("Safety: simulation only; no fingerprint template writes.");
+}
+
+void loop() {
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (line.length()) {
+        process(line);
+        line = "";
+      }
+    } else if (line.length() < 120) {
+      line += c;
+    } else {
+      line = "";
+    }
+  }
+
+  bool touched = false;
+  noInterrupts();
+  if (wakeEvent) {
+    wakeEvent = false;
+    touched = true;
+  }
+  interrupts();
+
+  if (touched) {
+    active();
+    Serial.println("ENROLL/1 EVENT touch_detected");
+    draw("Finger detected", "Dashboard controls");
+  }
+
+  if (oledOK && !sleeping &&
+      millis() - activityAt >= HardwareConfig::DISPLAY_SLEEP_MS) {
+    oled.ssd1306_command(SSD1306_DISPLAYOFF);
+    sleeping = true;
+    Serial.println("ENROLL/1 EVENT display_sleep");
+  }
+
+  delay(2);
 }
