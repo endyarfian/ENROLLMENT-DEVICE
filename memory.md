@@ -645,8 +645,8 @@ Scope caveat: this is a PASS for the exercised desktop/browser and device workfl
 | P8.2 | ESP32-C3 read-only 1536-byte export | HARDWARE PASS for slots 1 and 2 |
 | P8.3 | HTML Host Test Client reassembly and CRC32 | PASS for slots 1 and 2 |
 | P8.4 | React + Vite + TypeScript front-end | PASS for tested core workflow; slots 1 and 2 exported with CRC32 and SHA-256 calculation |
-| P8.5 | Local Node.js + TypeScript API and PostgreSQL persistence | NEXT |
-| P8.6 | React → API → PostgreSQL → retrieval/integrity test | NOT STARTED |
+| P8.5 | Local Node.js + TypeScript API and XAMPP MySQL/MariaDB persistence | NEXT |
+| P8.6 | React → API → MySQL/MariaDB → retrieval/integrity test | NOT STARTED |
 
 ### P8.5 preparation findings
 
@@ -654,10 +654,25 @@ Repository inspection on `main` confirms:
 - React app path: `apps/enrollment-web/`.
 - Existing frontend keeps verified template bytes in `VerifiedTemplate.bytes: Uint8Array` in browser memory and exposes `metadata`, `crc32Hex`, and `sha256Hex`.
 - Operator metadata currently consists of `operatorName` and `simValidUntil` local React state; it is not sent to a backend.
-- React must call a local Node.js + TypeScript API; it must never connect directly to PostgreSQL.
-- PostgreSQL is the development database under Laragon. Template binary is planned for PostgreSQL `BYTEA`; database credentials remain backend-only.
+- React must call a local Node.js + TypeScript API; it must never connect directly to MySQL/MariaDB.
+- The user selected SQL from XAMPP; use the bundled MySQL/MariaDB engine. Template binary is stored as `VARBINARY(1536)`; database credentials remain backend-only.
 - No API/backend directory or API integration exists in the inspected frontend package yet.
 - P8.5 must be designed around an explicit request contract, parameterized SQL, input validation, transactions, and an audit trail. Normal list/detail responses must not return biometric bytes.
 - P8.5 should persist only the already-exported template bytes and operator metadata; it must not call fingerprint sensor write/store/delete functions.
 - Keep `default_envs = p6`, preserve sensor slots 1 and 2, and do not upload firmware as part of P8.5.
 
+
+## 12K. P8.5 XAMPP SQL database decision and initial schema — 15 December 2026
+
+- User explicitly selected SQL because they are familiar with it and already have XAMPP installed.
+- Replace the previous PostgreSQL/Laragon proposal for P8.5 with **MySQL/MariaDB from XAMPP**. Do not continue implementing PostgreSQL or `BYTEA` for this milestone.
+- New directory: `apps/enrollment-api/`.
+- Committed `apps/enrollment-api/database/schema.sql`, creating database `atomic_enrollment` and three InnoDB tables:
+  - `enrollment_operators`: operator name, SIM validity date, active/suspended status and timestamps.
+  - `biometric_templates`: operator FK, R503 model/format, exact template bytes in `VARBINARY(1536)`, byte length, SHA-256 binary digest, CRC32, source device ID/slot and timestamp.
+  - `enrollment_audit_logs`: event type, nullable operator/template references, source device/slot, request ID, details and timestamp. No biometric payload is written to audit details.
+- Committed `apps/enrollment-api/README.md` describing phpMyAdmin import steps and initial API contract.
+- API contract: POST `/api/v1/enrollments` validates operator fields and Base64 template, independently checks 1536-byte length, CRC32 and SHA-256, then inserts operator/template/audit in one transaction. GET list/detail endpoints return metadata only. Explicit template retrieval endpoint is reserved for P8.6 integrity testing.
+- SQL schema and documentation are committed on `main`: schema commit `5afb3ff0c98915fa85b80498940f0f73c487a9bc`; API README commit `57b30b966b75b00d524aca8b762e63dc64b38957`; P8 milestone documentation commit follows in repository history.
+- P8.5 API implementation, XAMPP import verification and React-to-API integration are not yet complete. Do not claim database is installed or tested locally.
+- Continue to preserve sensor slots 1 and 2. Only persist the existing verified export bytes; do not add sensor-side store/overwrite/delete operations.
