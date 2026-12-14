@@ -17,7 +17,7 @@ constexpr uint8_t LED_FLASH_COUNT = 0; // 0 = repeat continuously until interrup
 constexpr uint32_t IDLE_FADE_DURATION_MS =
     10UL * static_cast<uint32_t>(IDLE_LED_SPEED);
 constexpr uint32_t IDLE_OFF_PAUSE_MS = 500UL;
-constexpr uint32_t LED_FLASH_DURATION_MS = 5000UL;
+constexpr uint32_t LED_FLASH_DURATION_MS = 3000UL;
 
 constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
 constexpr uint8_t COLOR_BLUE = FINGERPRINT_LED_BLUE;
@@ -154,10 +154,10 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
   if (!initialized) return;
 
   const uint8_t color = (success && !cancelled) ? COLOR_BLUE : COLOR_RED;
-  if (!setAura(finger, FINGERPRINT_LED_FLASHING, FEEDBACK_LED_SPEED, color,
-               LED_FLASH_COUNT)) {
-    return;
-  }
+  // Start the logical lock even if the LED command reports an error. Event
+  // suppression must not depend on whether the sensor accepted the LED command.
+  setAura(finger, FINGERPRINT_LED_FLASHING, FEEDBACK_LED_SPEED, color,
+          LED_FLASH_COUNT);
 
   touchLedActive = false;
   transientFeedbackActive = true;
@@ -165,3 +165,8 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
 }
 
 } // namespace AtomicProtocol
+
+bool AtomicProtocol::isR503LedFeedbackActive(uint32_t now) {
+  return transientFeedbackActive &&
+         static_cast<int32_t>(now - transientFeedbackUntil) < 0;
+}
