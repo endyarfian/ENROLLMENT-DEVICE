@@ -418,3 +418,12 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 - The official example is not production-grade transfer code: it reads fixed byte counts/offsets and does not validate packet headers/checksums. P8 should implement strict packet parsing, checksum validation, timeout/partial-transfer handling, and bounded USB framing.
 - Source-level conclusion: feasible with custom receiver/parser. Hardware behavior on this project's R503 remains unverified; P8.1 is still open. No firmware source change, upload, or persistent sensor operation was performed.
 - Audit report: `tests/P8-Data-Communication/P8.1-template-export-feasibility/AUDIT-REPORT.md`.
+
+
+## 12B. P8.2 initial firmware implementation — 14 December 2026
+
+- Added isolated source files: `src/data-communication/p8_main.cpp`, `protocol_handler.cpp/.h`, and `template_export_service.cpp/.h`.
+- Added `[env:p8]` in `platformio.ini`; `default_envs = p6` remains unchanged. P8 environment reuses P7 stabilization modules but excludes P7's `p7_main.cpp` and `protocol_handler.cpp`, and compiles the P8 entry/handler/service instead. P7 and P6 source files are not modified by this implementation.
+- Added read-only command `EXPORT_TEMPLATE` with `{slot}` request data. It calls `finger.loadModel(slot)` then `finger.getModel()`, receives two 256-byte payload packets (expected first DATA 0x02, second END_DATA 0x08), validates EF01 header, address consistency, packet length 258, and sensor packet checksum, then returns a single JSON response containing Base64 data, length 512, format marker, and CRC32. It rejects invalid slot/session/sensor/transfer errors.
+- This is an initial source implementation only. No PlatformIO build, firmware upload, or hardware export test has been performed. Packet type/order, 512-byte length, and response-size behavior must be confirmed by build and hardware tests. Do not claim the firmware works yet.
+- Next action: user pulls latest `main` and runs `pio run -e p8`; inspect compile output before considering any upload. Upload requires explicit user authorization. Preserve R503 slots 1 and 2.
