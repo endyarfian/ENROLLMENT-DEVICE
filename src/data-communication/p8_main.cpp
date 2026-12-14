@@ -212,6 +212,7 @@ void handleUsbConnectionState() {
   if (now - usbAbsentSince < USB_DETACH_DEBOUNCE_MS) return;
 
   session.deactivate();
+  AtomicProtocol::resetTemplateExportCache();
   usbAbsenceTiming = false;
   AtomicProtocol::resetEnrollmentPreparation();
   AtomicProtocol::resetFingerprintCapture();
