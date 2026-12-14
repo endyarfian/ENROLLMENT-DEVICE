@@ -1,5 +1,5 @@
 // A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules live in P6.1-A through P6.2-C directories.
+// Stage-specific modules live in P6.1-A through P6.3-A directories.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -15,6 +15,7 @@
 #include "P6.2-A-template-count/template_count_service.h"
 #include "P6.2-B-template-slot/template_slot_service.h"
 #include "P6.2-C-slot-allocation/slot_allocation_service.h"
+#include "P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
 
 namespace {
 HardwareSerial FingerSerial(1);
@@ -54,10 +55,17 @@ void processReceivedLine(const String &line) {
 
   String response;
   response.reserve(512);
-  AtomicProtocol::handleLine(line, response, deviceStatus);
+  const bool enrollmentCommand =
+      AtomicProtocol::handleEnrollmentPreparation(
+          line, response, finger, deviceStatus, session.isActive());
+
+  if (!enrollmentCommand) {
+    AtomicProtocol::handleLine(line, response, deviceStatus);
+  }
   if (response.length() > 0) Serial.println(response);
 
   if (session.activateAfterSuccessfulHello(line, response)) {
+    AtomicProtocol::resetEnrollmentPreparation();
     events.serviceHandshakeEvents(deviceStatus);
   }
 }
