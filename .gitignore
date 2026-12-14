@@ -1,0 +1,12 @@
+# PlatformIO build output
+.pio/
+
+# Local editor / operating-system artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Temporary logs and files
+*.log
+*.tmp
