@@ -12,7 +12,6 @@ constexpr uint8_t READ_INDEX_TABLE = 0x1F;
 constexpr uint16_t INDEX_PAGE_SIZE = 256;
 constexpr uint8_t INDEX_BYTES_PER_PAGE = 32;
 constexpr uint8_t INDEX_ACK_LENGTH = 35;
-constexpr uint16_t MAX_PROTOCOL_SLOT = 1023;
 
 void makeResponse(const char *id, const char *status, JsonDocument &data,
                   String &out) {
@@ -42,7 +41,7 @@ void makeSensorError(const char *id, const char *code, uint8_t sensorCode,
 
 bool readSlotOccupied(Adafruit_Fingerprint &finger, uint16_t slot,
                       bool &occupied) {
-  if (slot == 0 || slot > MAX_PROTOCOL_SLOT) return false;
+  if (!isValidTemplateSlot(slot, finger.capacity)) return false;
   const uint8_t page = static_cast<uint8_t>(slot / INDEX_PAGE_SIZE);
   const uint16_t slotInPage = slot % INDEX_PAGE_SIZE;
   uint8_t commandData[] = {READ_INDEX_TABLE, page};
@@ -114,7 +113,7 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
     makeError(id, "SENSOR_READ_FAILED", responseLine);
     return true;
   }
-  if (slot > finger.capacity) {
+  if (!isValidTemplateSlot(slot, finger.capacity)) {
     makeError(id, "INVALID_PREPARED_SLOT", responseLine);
     return true;
   }
