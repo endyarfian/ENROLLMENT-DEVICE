@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Current milestone:** P8.1–P8.3 passed for R503 slots 1 and 2. P8.4 React front-end core workflow also passed: user-supplied browser logs confirm USB handshake and successful 1536-byte exports of slots 1 and 2 with matching CRC32 and SHA-256 calculation. P8.5 local API with XAMPP MySQL/MariaDB is in progress.
+**Current milestone:** P8.1–P8.3 passed for R503 slots 1 and 2. P8.4 React front-end core workflow also passed: user-supplied browser logs confirm USB handshake and successful 1536-byte exports of slots 1 and 2 with matching CRC32 and SHA-256 calculation. P8.5 local API with XAMPP MySQL/MariaDB and React API integration is in progress.
 
 **Repository:** \`endyarfian/ENROLLMENT-DEVICE\` · **Branch:** \`main\`
 
@@ -31,7 +31,7 @@ The current P8 scope is template export, host receipt, local database persistenc
 | P8.2 | ESP32-C3 read-only 1536-byte export and chunked USB protocol | HARDWARE PASS for slots 1 and 2 |
 | P8.3 | Existing HTML Host Test Client: chunk reassembly and CRC32 | PASS for slots 1 and 2 |
 | P8.4 | React + Vite + TypeScript front-end | PASS for tested core workflow; slots 1 and 2 exported from React with CRC32 and SHA-256 calculation |
-| P8.5 | Local Node.js + TypeScript API and XAMPP MySQL/MariaDB | Not started |
+| P8.5 | Local Node.js + TypeScript API, XAMPP SQL schema and React API integration | IN PROGRESS — backend local checks PASS; React integration awaits browser validation |
 | P8.6 | End-to-end persistence, retrieval and integrity test | NOT STARTED |
 
 ### P8.1 — R503 Template Export Feasibility
