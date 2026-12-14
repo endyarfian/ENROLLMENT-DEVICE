@@ -18,9 +18,12 @@ src/protocol/
 ├── P6.2-A-template-count/
 ├── P6.2-B-template-slot/
 ├── P6.2-C-slot-allocation/
-└── P6.3-A-enrollment-preparation/
-    ├── enrollment_preparation_service.h
-    └── enrollment_preparation_service.cpp
+├── P6.3-A-enrollment-preparation/
+│   ├── enrollment_preparation_service.h
+│   └── enrollment_preparation_service.cpp
+└── P6.3-B-fingerprint-capture/
+    ├── fingerprint_capture_service.h
+    └── fingerprint_capture_service.cpp
 ```
 
 ## Responsibility by milestone
@@ -34,6 +37,7 @@ src/protocol/
 | P6.2-B | Read-only R503 template slot occupancy bitmap |
 | P6.2-C | Read-only discovery of first available slot |
 | P6.3-A | In-RAM enrollment preparation and cancellation; no biometric write |
+| P6.3-B | Two image captures and image-to-feature conversion into volatile buffers; no model creation or template write |
 | Common handler | Validate protocol envelopes and handle common commands |
 | p6_main.cpp | Hardware initialization and module coordination; sole setup()/loop() |
 
@@ -50,8 +54,9 @@ another setup() or loop() in milestone modules.
 ## Safety boundaries
 
 P6.2-A through P6.2-C are read-only. P6.3-A selects the first empty slot and
-holds its number in volatile RAM only. It does not reserve a sensor slot,
-capture an image, create/load/store/search/delete a template, or persist state.
-A future store operation must re-read the selected slot immediately before
-writing and reject if it is occupied. The template read/write/delete
-capabilities remain disabled.
+holds its number in volatile RAM only. P6.3-B captures two images and converts
+them into the sensor's volatile character buffers only. It does not create,
+load, store, search, read, or delete a fingerprint template. A future store
+operation must re-read the selected slot immediately before writing and reject
+if it is occupied. Persistent template read/write/delete capabilities remain
+disabled.
