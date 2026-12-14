@@ -7,6 +7,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_Fingerprint.h>
+#include <cstring>
 #include "pin_config.h"
 #include "protocol_handler.h"
 #include "P6.1-A-json-lines/json_line_transport.h"
@@ -36,11 +37,23 @@ AtomicProtocol::DeviceStatus deviceStatus = {
     false, 0, false, false, 0
 };
 
-void emitError(const char *code) {
+void emitError(const char *code, const String &requestLine = String()) {
+  JsonDocument request;
   JsonDocument response;
   response["type"] = "response";
   response["protocol"] = AtomicProtocol::PROTOCOL_VERSION;
-  response["id"] = nullptr;
+
+  if (deserializeJson(request, requestLine) == DeserializationError::Ok &&
+      request["id"].is<const char *>()) {
+    const char *id = request["id"].as<const char *>();
+    response["id"] = (id != nullptr && strlen(id) > 0 &&
+                      strlen(id) <= AtomicProtocol::MAX_COMMAND_ID_LENGTH)
+                         ? id
+                         : nullptr;
+  } else {
+    response["id"] = nullptr;
+  }
+
   response["status"] = "error";
   response["data"]["code"] = code;
   String line;
@@ -63,6 +76,29 @@ bool responseIsSuccessful(const String &line) {
 void processReceivedLine(const String &line) {
   if (line.length() == 0) return;
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
+
+  // A USB connection alone is not an authorized protocol session. Before
+  // activation, only HELLO may reach the protocol handler. In particular,
+  // no template refresh or enrollment service may access the R503.
+  if (!session.isActive()) {
+    if (!requestCommandIs(line, "HELLO")) {
+      emitError("SESSION_REQUIRED", line);
+      return;
+    }
+
+    String helloResponse;
+    helloResponse.reserve(512);
+    AtomicProtocol::handleLine(line, helloResponse, deviceStatus);
+    if (helloResponse.length() > 0) Serial.println(helloResponse);
+
+    if (session.activateAfterSuccessfulHello(line, helloResponse)) {
+      AtomicProtocol::resetEnrollmentPreparation();
+      AtomicProtocol::resetFingerprintCapture();
+      events.resetSessionEvents();
+      events.serviceHandshakeEvents(deviceStatus);
+    }
+    return;
+  }
 
   AtomicProtocol::refreshTemplateCountForRequest(line, finger, deviceStatus);
   AtomicProtocol::refreshTemplateSlotForRequest(line, finger, deviceStatus);
@@ -114,6 +150,7 @@ void processReceivedLine(const String &line) {
   if (session.activateAfterSuccessfulHello(line, response)) {
     AtomicProtocol::resetEnrollmentPreparation();
     AtomicProtocol::resetFingerprintCapture();
+    events.resetSessionEvents();
     events.serviceHandshakeEvents(deviceStatus);
   }
 }
@@ -138,6 +175,7 @@ void handleUsbConnectionState() {
   session.deactivate();
   AtomicProtocol::resetEnrollmentPreparation();
   AtomicProtocol::resetFingerprintCapture();
+  events.resetSessionEvents();
 }
 
 void initializeHardware() {
