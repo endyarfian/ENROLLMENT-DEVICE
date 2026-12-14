@@ -1,6 +1,6 @@
 # P8.1 — R503 Template Export Feasibility Audit
 
-**Status:** R503 source specification and hardware packet behavior are now understood sufficiently for the revised P8.2 implementation. Actual successful export and host integrity validation remain pending.  
+**Audit status:** PASS for the R503 source feasibility. Subsequent P8.2/P8.3 user-supplied hardware logs (15 December 2026) confirmed successful 1536-byte export, chunk reassembly and CRC32 validation for slots 1 and 2. The historical sections below preserve what was known at the time of the original audit.  
 **Audit date:** 15 December 2026  
 **Sensor:** GROW R503 / R503-M22 family  
 **Library:** Adafruit Fingerprint Sensor Library 2.1.4, pinned in `platformio.ini`.
@@ -109,3 +109,16 @@ These source changes have **not yet been built or hardware-verified**. A success
 **Implementation status:** revised 1536-byte receiver and chunked USB protocol are committed, but compile and hardware validation are pending.
 
 **P8 FULL PASS:** not achieved. Do not treat slot-count queries or a successful build as proof of template export.
+
+
+## 9. Subsequent hardware validation — 15 December 2026
+
+This section supersedes the historical pending-verification statements in Sections 6–8.
+
+The revised P8.2 firmware successfully exported both existing occupied templates on the user's R503:
+- Slot 1: 1536 bytes, 4 × 384-byte chunks, CRC32 \`0xFDF00704\`.
+- Slot 2: 1536 bytes, 4 × 384-byte chunks, CRC32 \`0x565EAE98\`.
+
+The P8.3 HTML Host Test Client reassembled both exports and verified CRC32. Both firmware export caches were released successfully. Post-export read-only checks confirmed count 2, slots 1 and 2 occupied, and slot 3 empty. No persistent fingerprint write or delete operation was performed.
+
+The subsequent React application is tracked separately under P8.4; its build and browser/hardware tests are not covered by this audit.
