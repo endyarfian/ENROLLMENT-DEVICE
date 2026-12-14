@@ -14,5 +14,6 @@ bool handleFingerprintCapture(const String &line, String &responseLine,
                               bool protocolSessionActive);
 void observeFingerprintPresence(bool known, bool present);
 void resetFingerprintCapture();
+bool isFingerprintCaptureComplete();
 
 } // namespace AtomicProtocol
