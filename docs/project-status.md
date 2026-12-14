@@ -159,3 +159,29 @@ This revision is source-committed but **not yet build-verified or hardware-teste
 - P8.4 validation is pending: user must run \`npm install\` and \`npm run build\`, then test browser connection and export both existing slots. Do not call P8.4 passed until logs are supplied.
 - P8.5 local Node.js API/PostgreSQL and P8.6 end-to-end persistence/retrieval remain not started.
 - \`default_envs = p6\` remains unchanged. Preserve R503 slots 1 and 2. No \`ENROLL_COMMIT\`, store, overwrite, delete or database-clear operations during P8 export tests.
+
+
+## P8 status correction — 15 December 2026
+
+The earlier P8 section above contains superseded PostgreSQL/Laragon planning and pending-stage statements. The current agreed implementation is **MySQL/MariaDB from XAMPP**, not PostgreSQL.
+
+| Stage | Scope | Current result |
+|---|---|---|
+| P8.1 | R503 export feasibility | PASS |
+| P8.2 | ESP32-C3 read-only 1536-byte export and chunked USB protocol | HARDWARE PASS for slots 1 and 2 |
+| P8.3 | HTML Host Test Client four-chunk reassembly and CRC32 | PASS for slots 1 and 2 |
+| P8.4 | React + Vite + TypeScript front-end | PASS for tested core workflow |
+| P8.5 | Node.js API + XAMPP MySQL save | PASS — user confirmed enrollment/template saved in database |
+| P8.6 | Database read-back and byte-length/CRC32/SHA-256 comparison | PENDING |
+
+### Current P8 implementation
+
+- Frontend: `apps/enrollment-web/`.
+- Backend: `apps/enrollment-api/`, Node.js + TypeScript + Express.
+- Database: XAMPP MySQL/MariaDB, `atomic_enrollment`; schema in `apps/enrollment-api/database/schema.sql`.
+- Binary template storage: `VARBINARY(1536)`.
+- API health/typecheck/build were confirmed by user. React save succeeded after CORS `WEB_ORIGIN` allowed both `http://127.0.0.1:5173` and `http://localhost:5173`.
+- API remains localhost-only and unauthenticated for development; do not expose to LAN/public.
+- P8.6 must retrieve the saved template and independently compare 1536-byte length, CRC32 and SHA-256 to pre-save values before PASS.
+
+P8 validation records are under `tests/P8-Data-Communication/`: P8.1 through P8.6 each have a dedicated README/report. Preserve R503 slots 1 and 2; all sensor checks remain read-only. Keep `default_envs = p6`.
