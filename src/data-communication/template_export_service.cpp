@@ -114,7 +114,6 @@ bool readPacketHeader(HardwareSerial &serial, uint8_t header[9],
 }
 
 const char *readTemplatePacket(HardwareSerial &serial,
-                               uint8_t expectedType,
                                uint16_t expectedPayloadSize,
                                uint8_t address[4], bool &addressKnown,
                                uint8_t *destination, uint16_t remaining,
@@ -178,7 +177,7 @@ const char *receiveTemplate(HardwareSerial &serial, uint8_t *bytes,
     diag = PacketDiagnostics{};
 
     const char *failure = readTemplatePacket(
-        serial, 0, packetPayloadSize, address, addressKnown,
+        serial, packetPayloadSize, address, addressKnown,
         bytes + totalReceived, TEMPLATE_PAYLOAD_SIZE - totalReceived,
         packetPayload, diag);
     if (failure != nullptr) return failure;
@@ -299,14 +298,6 @@ bool handleTemplateExport(const String &line, String &responseLine,
     makeError(id, "UNSUPPORTED_PACKET_SIZE", responseLine);
     return true;
   }
-  const uint8_t expectedPacketCount =
-      static_cast<uint8_t>(TEMPLATE_PAYLOAD_SIZE / packetPayloadSize);
-  if (expectedPacketCount == 0 ||
-      expectedPacketCount > MAX_TEMPLATE_PACKETS) {
-    makeError(id, "UNSUPPORTED_PACKET_COUNT", responseLine);
-    return true;
-  }
-
   // LOAD + UPLOAD are read-only with respect to the persistent template DB.
   const uint8_t loadResult = finger.loadModel(slot);
   if (loadResult != FINGERPRINT_OK) {
