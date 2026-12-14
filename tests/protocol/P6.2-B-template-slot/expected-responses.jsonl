@@ -1,4 +1,5 @@
 {"type":"response","protocol":"1.0","id":"p62b-slot1-001","status":"ok","data":{"slot":1,"occupied":true}}
 {"type":"response","protocol":"1.0","id":"p62b-slot-empty-002","status":"ok","data":{"slot":2,"occupied":false}}
 {"type":"response","protocol":"1.0","id":"p62b-count-003","status":"ok","data":{"template_count":1}}
-{"type":"response","protocol":"1.0","id":"p62b-invalid-004","status":"error","data":{"code":"INVALID_DATA"}}
+{"type":"response","protocol":"1.0","id":"p62b-capabilities-004","status":"ok","data":{"commands":["HELLO","PING","GET_INFO","GET_STATUS","GET_CAPABILITIES","GET_TEMPLATE_COUNT","GET_TEMPLATE_INFO"],"features":["usb_cdc","json_lines","oled_status","r503_status","event_protocol","finger_presence_events","template_count_read","template_slot_status_read"],"fingerprint_template_read":false,"fingerprint_template_write":false,"fingerprint_template_delete":false,"template_slot_status_read":true}}
+{"type":"response","protocol":"1.0","id":"p62b-invalid-005","status":"error","data":{"code":"INVALID_DATA"}}
