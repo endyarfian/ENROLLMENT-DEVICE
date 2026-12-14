@@ -1,0 +1,5 @@
+{"type":"command","protocol":"1.0","id":"p63a-001","command":"ENROLL_PREPARE","data":{}}
+{"type":"command","protocol":"1.0","id":"p63a-002","command":"ENROLL_PREPARE","data":{}}
+{"type":"command","protocol":"1.0","id":"p63a-003","command":"ENROLL_CANCEL","data":{}}
+{"type":"command","protocol":"1.0","id":"p63a-004","command":"GET_TEMPLATE_INFO","data":{"slot":1}}
+{"type":"command","protocol":"1.0","id":"p63a-005","command":"GET_TEMPLATE_COUNT","data":{}}
