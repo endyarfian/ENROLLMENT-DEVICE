@@ -37,8 +37,18 @@ void DeviceEventManager::serviceHandshakeEvents(const DeviceStatus &status) {
 }
 
 void DeviceEventManager::updateFingerPresence(bool present, bool stateKnown,
-                                             bool sessionActive) {
+                                             bool sessionActive,
+                                             bool eventsEnabled) {
   if (!stateKnown) return;
+
+  // During feedback lock, keep the physical baseline synchronized but discard
+  // transitions so no touch events are queued for later delivery.
+  if (!eventsEnabled) {
+    previousFingerPresent = present;
+    previousFingerStateKnown = true;
+    fingerEventPending = false;
+    return;
+  }
 
   if (!previousFingerStateKnown) {
     previousFingerPresent = present;
