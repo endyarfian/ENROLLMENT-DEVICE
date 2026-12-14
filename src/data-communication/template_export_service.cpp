@@ -370,6 +370,9 @@ bool handleTemplateExport(const String &line, String &responseLine,
     return true;
   }
 
+  // Replace any prior in-memory export before beginning a new one.
+  clearExportCache();
+
   // Read the sensor's current packet configuration before starting the
   // transfer. Adafruit Fingerprint 2.1.4 maps the register enum (0..3) to
   // actual payload sizes (32, 64, 128, 256) in finger.packet_len.
@@ -401,7 +404,6 @@ bool handleTemplateExport(const String &line, String &responseLine,
     return true;
   }
 
-  clearExportCache();
   uint8_t failedPacket = 0;
   PacketDiagnostics diag;
   const char *failure = receiveTemplate(
