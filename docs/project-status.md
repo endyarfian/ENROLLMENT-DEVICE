@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**P6 protocol/host integration validation complete. P7 stabilization hardware regression passed for the executed test scope. P8 — Data Communication has been defined; implementation has not started.**
+**P6 protocol/host integration validation complete. P7 stabilization hardware regression passed for the executed test scope. P8 — Data Communication implementation is in progress; revised 1536-byte R503 export and chunked USB transfer source is committed, build/hardware verification pending.**
 
 Latest firmware identity: `1.0.0-dev` (development, not production). `device_id: null` remains valid for local operation.
 
@@ -57,7 +57,7 @@ P7 is stabilization of the P6 firmware, not a feature-development release. See [
 
 ## P8 — Data Communication
 
-**Status:** P8 firmware has been built and uploaded with explicit user authorization. Initial hardware run: USB/protocol and template-slot inspection PASS; both template exports failed with `TEMPLATE_TRANSFER_INVALID`. A diagnostic parser revision is committed; rebuild and re-test pending.
+**Status:** P8 initial firmware build/upload and read-only tests completed. The first export attempts failed because the implementation assumed 512 bytes. The GROW R503 manual specifies a 1536-byte template; revised 1536-byte parser and chunked USB transfer source is committed. Build and hardware verification of this revision are pending.
 
 ### Agreed objective
 
@@ -77,7 +77,7 @@ P7 is stabilization of the P6 firmware, not a feature-development release. See [
 
 ### P8.1 initial source finding
 
-The pinned Adafruit Fingerprint Sensor Library 2.1.4 provides `loadModel(slot)` followed by `getModel()`. Its official template-extractor example documents a 512-byte template payload across two 267-byte UART data packets. Because the library's normal packet buffer is 64 bytes and the example parser does not validate packet checksums, P8 requires a dedicated bounded UART receiver/parser. This is source-level evidence only; the project's R503 hardware has not yet been tested for export. See [P8.1 audit report](../tests/P8-Data-Communication/P8.1-template-export-feasibility/AUDIT-REPORT.md).
+The GROW R503/R503-M22 manual v1.4 distinguishes a 512-byte characteristic value from a **1536-byte template**. It documents UpChar (0x08), packet payload sizes 32/64/128/256, DATA (0x02) continuation packets, and END_DATA (0x08) for the final packet. The user's hardware log showed a fifth 128-byte DATA packet after the old parser had accumulated 512 bytes, consistent with the 1536-byte template specification. The pinned Adafruit library provides `loadModel(slot)` + `getModel()`; P8 uses a dedicated bounded UART parser. See [P8.1 audit report](../tests/P8-Data-Communication/P8.1-template-export-feasibility/AUDIT-REPORT.md).
 
 ### P8.2 initial firmware implementation
 
@@ -132,3 +132,18 @@ The P8 receiver was updated to accept bounded variable packet sizes, validate ea
 ### P8.3 — configuration-aware template export update (15 December 2026)
 
 The export receiver now reads R503 parameters before transfer and uses the mapped `finger.packet_len` payload size (32/64/128/256 bytes) to calculate the expected number and framing of packets for a 512-byte template. It validates DATA/END_DATA order, exact packet payload size, per-packet checksum, and a sensor address learned from packet one and matched on subsequent packets. It does not change packet-size configuration. Host Test Client error logs now retain firmware diagnostic fields. Firmware commit `02453f30d77ea22fe1e083a37038c73f2d668327`; Host Test Client commit `5168d1a147c3784ecdd2005e3c38bfc359370e87`. Build/hardware tests pending; changed firmware upload requires explicit authorization. Preserve slots 1 and 2.
+
+
+### P8 corrected template-size finding and chunked transfer implementation — 15 December 2026
+
+The previous P8 implementation incorrectly treated the R503's 512-byte characteristic value as the full template size. GROW's R503/R503-M22 manual v1.4 explicitly lists **Characteristic value size = 512 bytes** and **Template size = 1536 bytes**. It also describes the UpChar multi-packet transfer and DATA/END_DATA identifiers. The user's fifth-DATA-packet diagnostic is consistent with the parser stopping too early at 512 bytes.
+
+Revised source committed on `main`:
+- Firmware receiver accumulates exactly 1536 bytes and waits for END_DATA, validating packet address, payload size and checksum.
+- Supports packet payload sizes 32, 64, 128 and 256 bytes, with a 52-packet hard bound.
+- Adds `READ_TEMPLATE_CHUNK` and `END_TEMPLATE_EXPORT` to the existing `EXPORT_TEMPLATE` flow.
+- Sends four 384-byte chunks encoded as Base64, below the 1024-byte JSON Lines response bound.
+- Holds the template only in a bounded RAM cache; clears it after END, after 60 seconds, on a new export, and when the USB session deactivates.
+- Host Test Client reassembles chunks, validates transfer metadata, 1536-byte total length and CRC32, redacts chunk payloads in logs, and zeroes its assembled buffer after validation.
+
+This revision is source-committed but **not yet build-verified or hardware-tested**. Next gate: user pulls latest `main`, runs `pio run -e p8`, and shares the full build output. If it passes, request explicit authorization before uploading the changed firmware. First hardware export test: slot 1 only, then re-check count/slots. Preserve slots 1 and 2; no commit/store/delete/clear operations.
