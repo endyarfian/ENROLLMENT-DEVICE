@@ -16,6 +16,7 @@
 #include "P6.2-B-template-slot/template_slot_service.h"
 #include "P6.2-C-slot-allocation/slot_allocation_service.h"
 #include "P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
+#include "P6.3-B-fingerprint-capture/fingerprint_capture_service.h"
 
 namespace {
 HardwareSerial FingerSerial(1);
@@ -45,6 +46,18 @@ void emitError(const char *code) {
   Serial.println(line);
 }
 
+bool requestCommandIs(const String &line, const char *expected) {
+  JsonDocument request;
+  if (deserializeJson(request, line) != DeserializationError::Ok) return false;
+  return request["type"] == "command" && request["command"] == expected;
+}
+
+bool responseIsSuccessful(const String &line) {
+  JsonDocument response;
+  if (deserializeJson(response, line) != DeserializationError::Ok) return false;
+  return response["type"] == "response" && response["status"] == "ok";
+}
+
 void processReceivedLine(const String &line) {
   if (line.length() == 0) return;
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
@@ -59,13 +72,25 @@ void processReceivedLine(const String &line) {
       AtomicProtocol::handleEnrollmentPreparation(
           line, response, finger, deviceStatus, session.isActive());
 
-  if (!enrollmentCommand) {
+  const bool captureCommand =
+      AtomicProtocol::handleFingerprintCapture(
+          line, response, finger, session.isActive());
+
+  if (!enrollmentCommand && !captureCommand) {
     AtomicProtocol::handleLine(line, response, deviceStatus);
   }
+
+  if (requestCommandIs(line, "ENROLL_CANCEL") ||
+      (requestCommandIs(line, "ENROLL_PREPARE") &&
+       responseIsSuccessful(response))) {
+    AtomicProtocol::resetFingerprintCapture();
+  }
+
   if (response.length() > 0) Serial.println(response);
 
   if (session.activateAfterSuccessfulHello(line, response)) {
     AtomicProtocol::resetEnrollmentPreparation();
+    AtomicProtocol::resetFingerprintCapture();
     events.serviceHandshakeEvents(deviceStatus);
   }
 }
@@ -110,6 +135,7 @@ void initializeHardware() {
 void pollFingerPresence() {
   if (!deviceStatus.sensorReady) {
     deviceStatus.fingerStateKnown = false;
+    AtomicProtocol::observeFingerprintPresence(false, false);
     events.updateFingerPresence(false, false, session.isActive());
     return;
   }
@@ -120,12 +146,14 @@ void pollFingerPresence() {
   const uint8_t result = finger.getImage();
   if (result != FINGERPRINT_OK && result != FINGERPRINT_NOFINGER) {
     deviceStatus.fingerStateKnown = false;
+    AtomicProtocol::observeFingerprintPresence(false, false);
     events.updateFingerPresence(false, false, session.isActive());
     return;
   }
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
+  AtomicProtocol::observeFingerprintPresence(true, currentPresent);
   events.updateFingerPresence(currentPresent, true, session.isActive());
 }
 } // namespace
