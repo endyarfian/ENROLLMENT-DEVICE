@@ -19,14 +19,8 @@ src/protocol/
 ├── P6.2-B-template-slot/
 ├── P6.2-C-slot-allocation/
 ├── P6.3-A-enrollment-preparation/
-│   ├── enrollment_preparation_service.h
-│   └── enrollment_preparation_service.cpp
 ├── P6.3-B-fingerprint-capture/
-│   ├── fingerprint_capture_service.h
-│   └── fingerprint_capture_service.cpp
 └── P6.3-C-template-enrollment/
-    ├── template_enrollment_service.h
-    └── template_enrollment_service.cpp
 ```
 
 ## Responsibility by milestone
@@ -40,8 +34,9 @@ src/protocol/
 | P6.2-B | Read-only R503 template slot occupancy bitmap |
 | P6.2-C | Read-only discovery of first available slot |
 | P6.3-A | In-RAM enrollment preparation and cancellation; no biometric write |
-| P6.3-B | Two image captures and image-to-feature conversion into volatile buffers; no model creation or template write |
+| P6.3-B | Two image captures and feature conversion into volatile buffers |
 | P6.3-C | Create a model from both buffers and store only into the re-verified prepared empty slot |
+| P6.4-A | Cancellation lifecycle and consistent reset of volatile enrollment state |
 | Common handler | Validate protocol envelopes and handle common commands |
 | p6_main.cpp | Hardware initialization and module coordination; sole setup()/loop() |
 
@@ -59,8 +54,7 @@ another setup() or loop() in milestone modules.
 
 P6.2-A through P6.2-C are read-only. P6.3-A selects the first empty slot and
 holds its number in volatile RAM only. P6.3-B captures two images and converts
-them into the sensor's volatile character buffers only. It does not create,
-load, store, search, read, or delete a fingerprint template. A future store
-operation must re-read the selected slot immediately before writing and reject
-if it is occupied. Persistent template read/write/delete capabilities remain
-disabled.
+them into the sensor's volatile character buffers only. P6.3-C creates and
+stores a model only after checking that the prepared target slot is empty.
+P6.4-A changes only volatile enrollment state. It must never issue a template
+write, overwrite, delete, or database-clear instruction.
