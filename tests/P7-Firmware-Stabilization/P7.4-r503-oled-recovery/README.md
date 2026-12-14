@@ -1,18 +1,18 @@
 # P7.4 — R503, OLED & Error Recovery Audit
 
-## Objective
-Audit initialization and runtime fault handling for the R503 fingerprint sensor and SSD1306 OLED.
+**Status:** Static audit complete; remediation required.
 
-## Checklist
-- [ ] Review startup initialization and readiness reporting.
-- [ ] Review behavior when R503 verification fails.
-- [ ] Review behavior when OLED initialization fails.
-- [ ] Determine whether runtime recovery/reinitialization is supported.
-- [ ] Verify UART and I2C failure paths do not corrupt enrollment state.
-- [ ] Define safe hardware regression steps.
+The audit report is available in [AUDIT-REPORT.md](./AUDIT-REPORT.md).
 
-## Safety
-No persistent fingerprint operation is part of this audit. Preserve templates 1 and 2.
+## Findings
 
-## Result
-Status: NOT RUN.
+- HIGH: R503 communication loss has no bounded runtime recovery path.
+- MEDIUM: OLED readiness and initialization are boot-only.
+- MEDIUM: R503 Aura LED command failures are ignored by callers.
+- HIGH / unresolved: template slot capacity boundary semantics require confirmation against the exact R503 documentation.
+
+No firmware upload, hardware fault injection, or persistent fingerprint operation was performed.
+
+## Next
+
+Resolve the R503 slot boundary semantics and implement safe, bounded peripheral recovery before hardware regression.
