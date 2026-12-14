@@ -43,9 +43,7 @@ These are the versions shown in the recent supplied successful P6/P7 build logs.
 
 ### F04 — MEDIUM: Stale project documentation
 
-**Remediated:** Root README and `docs/development.md` now describe P6 as the baseline, P7 as the stabilization environment, `default_envs = p6`, and the current repository path. P7 source README now documents the current authorization and recovery architecture.
-
-**Remaining:** `docs/project-status.md` still needs its P7 milestone and current build evidence updated.
+**Remediated:** Root README, `docs/development.md`, `docs/project-status.md`, and P7 source README now describe P6 as the baseline, P7 as the stabilization environment, `default_envs = p6`, current repository path, and the available build evidence. Hardware verification remains explicitly pending.
 
 ### F05 — LOW: Hardware configuration assumptions
 
