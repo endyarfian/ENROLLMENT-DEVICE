@@ -1,6 +1,7 @@
 #include "fingerprint_capture_service.h"
 
 #include <ArduinoJson.h>
+#include "../P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
 #include <cstring>
 
 namespace AtomicProtocol {
@@ -40,6 +41,7 @@ void makeSensorError(const char *id, const char *code, uint8_t sensorCode,
 
 bool handleFingerprintCapture(const String &line, String &responseLine,
                               Adafruit_Fingerprint &finger,
+                              const DeviceStatus &status,
                               bool protocolSessionActive) {
   JsonDocument request;
   if (deserializeJson(request, line) != DeserializationError::Ok ||
@@ -63,6 +65,10 @@ bool handleFingerprintCapture(const String &line, String &responseLine,
   }
   if (!protocolSessionActive) {
     makeError(id, "SESSION_NOT_READY", responseLine);
+    return true;
+  }
+  if (!status.sensorReady) {
+    makeError(id, "SENSOR_UNAVAILABLE", responseLine);
     return true;
   }
 
