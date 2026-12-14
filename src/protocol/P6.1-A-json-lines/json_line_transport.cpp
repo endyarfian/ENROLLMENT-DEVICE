@@ -3,7 +3,7 @@
 
 namespace AtomicProtocol {
 
-JsonLineTransport::JsonLineTransport(HardwareSerial &serialPort)
+JsonLineTransport::JsonLineTransport(Stream &serialPort)
     : serial(serialPort), discardingOverlongLine(false) {
   rxLine.reserve(MAX_LINE_LENGTH);
 }
