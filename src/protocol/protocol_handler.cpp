@@ -123,9 +123,11 @@ bool handleLine(const String &line, String &responseLine,
     data["oled"] = deviceStatus.oledReady ? "ok" : "error";
     data["r503"] = deviceStatus.sensorReady ? "ok" : "error";
     data["display"] = deviceStatus.displayAwake ? "awake" : "sleep";
-    data["finger_present"] = deviceStatus.fingerStateKnown
-                                 ? JsonVariant(deviceStatus.fingerPresent)
-                                 : JsonVariant();
+    if (deviceStatus.fingerStateKnown) {
+      data["finger_present"] = deviceStatus.fingerPresent;
+    } else {
+      data["finger_present"] = nullptr;
+    }
     data["wakeup_gpio6"] = deviceStatus.wakeupPinLow ? "low" : "high";
   } else if (strcmp(command, "GET_CAPABILITIES") == 0) {
     addCapabilities(data);
