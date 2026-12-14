@@ -43,6 +43,7 @@ P8 covers read-only template export, host receipt, local database persistence an
 - [P8.4 — React Front-End](./P8.4-react-frontend/README.md)
 - [P8.5 — Local API and MySQL Persistence](./P8.5-local-api-mysql/README.md)
 - [P8.6 — End-to-End Retrieval and Integrity](./P8.6-end-to-end-persistence/README.md)
+- [P8 Release Verification](./P8-release-verification.md)
 
 ### P8.2 — Firmware Template Export
 
