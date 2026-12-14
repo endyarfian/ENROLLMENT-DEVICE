@@ -786,3 +786,14 @@ React P8.5 integration committed:
 - P8.1–P8.6 now PASS for documented/exercised scopes. Do not claim the complete SHA-256 string was visually checked in phpMyAdmin.
 - This is the final device hardware-to-database communication milestone; P9 operator lifecycle/business workflows are outside the user's responsibility.
 - Preserve R503 slots 1 and 2; no sensor writes/deletes or firmware uploads without fresh explicit approval; keep `default_envs = p6` and the API localhost-only.
+
+
+## 12P. Versioned firmware release workspace created — 15 December 2026
+
+- Created the release workspace directly on `main` in commit `42d6c6b861a438bde0d11de6173b4b507b744555`.
+- Release layout: `release/build/1.0.0/README.md` and `release/src/1.0.0/`.
+- The build README is the changelog/build-record location. No `.bin` was fabricated or added; a binary belongs there only after an actual verified build.
+- The source snapshot contains `.gitignore`, `platformio.ini`, the complete `include/` tree, and the complete firmware `src/` tree, preserving the existing pinned dependencies and `default_envs = p6`.
+- Source snapshot README records baseline revision `96a22af7d817ffbbc64d9faa30dff559e01f2e34`; firmware identity in source is `1.0.0-dev`, while the versioned workspace folder is `1.0.0` as agreed.
+- Future tuning for this version is to happen in `release/src/1.0.0/`; do not silently modify the root development source. Build output goes to `release/build/1.0.0/` only after build verification.
+- No firmware build, upload, or sensor persistent operation was performed when creating this workspace.
