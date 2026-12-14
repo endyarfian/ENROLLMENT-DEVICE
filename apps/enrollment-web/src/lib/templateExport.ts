@@ -14,6 +14,14 @@ export interface ExportMetadata {
   read_only: boolean;
 }
 
+interface TemplateChunk {
+  transfer_id: number;
+  chunk_index: number;
+  offset: number;
+  chunk_length: number;
+  chunk_base64: string;
+}
+
 export interface VerifiedTemplate {
   metadata: ExportMetadata;
   bytes: Uint8Array;
@@ -57,11 +65,8 @@ export async function exportStoredTemplate(
   let completed = false;
 
   try {
-    const start = await client.sendCommand<ExportMetadata>(
-      "EXPORT_TEMPLATE",
-      { slot },
-      30000
-    );
+    const start: ProtocolResponse<ExportMetadata> =
+      await client.sendCommand<ExportMetadata>("EXPORT_TEMPLATE", { slot }, 30000);
     const metadata = requireObject(start);
     transferId = Number(metadata.transfer_id) >>> 0;
 
@@ -76,18 +81,13 @@ export async function exportStoredTemplate(
 
     assembled = new Uint8Array(metadata.template_length);
     for (let index = 0; index < metadata.chunk_count; index++) {
-      const response = await client.sendCommand<{
-        transfer_id: number;
-        chunk_index: number;
-        offset: number;
-        chunk_length: number;
-        chunk_base64: string;
-      }>("READ_TEMPLATE_CHUNK", {
-        transfer_id: transferId,
-        chunk_index: index
-      }, 15000);
+      const response: ProtocolResponse<TemplateChunk> =
+        await client.sendCommand<TemplateChunk>("READ_TEMPLATE_CHUNK", {
+          transfer_id: transferId,
+          chunk_index: index
+        }, 15000);
 
-      const chunk = requireObject(response);
+      const chunk: TemplateChunk = requireObject(response);
       const expectedOffset = index * metadata.chunk_size;
       if (chunk.transfer_id !== transferId ||
           chunk.chunk_index !== index ||
@@ -112,7 +112,11 @@ export async function exportStoredTemplate(
       throw new Error("CRC32 atau panjang template tidak cocok.");
     }
 
-    const digest = await crypto.subtle.digest("SHA-256", assembled);
+    // Copy into a fresh ArrayBuffer-backed view for the Web Crypto BufferSource type.
+    const digestInput = new Uint8Array(assembled.length);
+    digestInput.set(assembled);
+    const digest = await crypto.subtle.digest("SHA-256", digestInput.buffer);
+    digestInput.fill(0);
     const sha256Hex = Array.from(new Uint8Array(digest))
       .map((byte) => byte.toString(16).padStart(2, "0"))
       .join("")
