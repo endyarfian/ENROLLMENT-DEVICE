@@ -706,3 +706,7 @@ React P8.5 integration committed:
 - `protocol.ts` and `templateExport.ts` were not changed; USB communication and R503 export responsibilities remain isolated.
 - Updated frontend README and P8 milestone documentation. React frontend build and browser save/retrieval have not yet been run by the user for this integration revision.
 - P8.5 remains IN PROGRESS pending frontend build and browser API save test. P8.6 remains pending until database retrieval is compared against original template byte length, CRC32 and SHA-256. Preserve R503 slots 1 and 2; no sensor writes/deletes.
+
+- Follow-up correctness fix: the React API save handler uses `template.metadata.slot` from the verified export result rather than the current slot dropdown selection, preventing a UI selection change after export from misattributing the biometric template source slot.
+- P8.5 integration source commit sequence: API client `16077136cc2b810e7d708129ff5fc12abcf59c67`; Vite env typing `7c6878870416feb8876cedc89f4468231684c5d5`; React integration `355278086274448998b24526eec76b0ced82a1d9`; verified source-slot fix `0f3dab8a89d799dbb4c2852af5f3f015f03a78e8`.
+- Current next user action: pull latest `main`, run `npm run build` in `apps/enrollment-web`, then test one explicit save from an occupied R503 slot to the local API. Confirm the row metadata in phpMyAdmin without selecting/displaying `template_data`. Then perform P8.6 retrieval and compare exact length, CRC32 and SHA-256.
