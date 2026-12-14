@@ -15,7 +15,7 @@ The P7 firmware entry point is `src/firmware-stabilization/p7_main.cpp`. P6 prot
 | Phase | Scope | Status |
 |---|---|---|
 | P7.1 | Source & module architecture audit | Static audit complete with findings; remediation and hardware verification remain |
-| P7.2 | USB CDC & protocol session security | USB session teardown corrected to use HWCDC bus-reset event; rebuild and hardware verification pending |
+| P7.2 | USB CDC & protocol session security | USB session teardown corrected to use HWCDC::isPlugged() host-presence detection; rebuild and hardware verification pending |
 | P7.3 | Enrollment state & recovery audit | Static audit complete; one HIGH finding corrected; P6/P7 builds pass; hardware verification pending |
 | P7.4 | R503, OLED & error recovery audit | R503 bounded recovery and LED diagnostics implemented; OLED boot-only limitation documented; user-supplied P6/P7 builds PASS; hardware verification pending |
 | P7.5 | Production configuration & device identity | Static audit complete; pinned dependency configuration verified by successful P6/P7 builds; production identity/version decisions remain open |
