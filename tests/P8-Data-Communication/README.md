@@ -97,3 +97,12 @@ pio run -e p8
 ```
 
 Do not upload yet. First inspect the build output and correct any compile issues; hardware upload requires explicit authorization.
+
+
+## P8 build verification — user-reported result
+
+- Command: `pio run -e p8`
+- Result: **SUCCESS** — `Successfully created ESP32-C3 image`; 1 succeeded, 0 failed.
+- Duration: 92.69 seconds.
+- This confirms the isolated P8 environment compiles and produces an ESP32-C3 firmware image.
+- This is build evidence only. No P8 firmware upload or R503 template-export hardware test is confirmed by this result. P8.1 hardware verification and P8.2 hardware verification remain pending.
