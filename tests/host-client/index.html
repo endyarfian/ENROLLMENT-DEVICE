@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>A.T.O.M. · Host Test Client</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui,Segoe UI,sans-serif; background:#10151d; color:#e8edf5; }
+    body { max-width: 900px; margin: 32px auto; padding: 0 18px; }
+    h1 { margin-bottom: 4px; } .muted { color:#9ba9ba; }
+    .panel { background:#192230; border:1px solid #304052; border-radius:12px; padding:16px; margin:16px 0; }
+    button { background:#245b9b; color:white; border:0; border-radius:8px; padding:10px 14px; margin:4px; cursor:pointer; }
+    button:disabled { opacity:.4; cursor:not-allowed; }
+    .danger { background:#813d45; } .status { font-weight:650; }
+    #log { height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b1017; padding:12px; border-radius:8px; font:12px/1.5 ui-monospace,Consolas,monospace; }
+    .ok { color:#7de0a2; } .err { color:#ff9292; }
+  </style>
+</head>
+<body>
+  <h1>A.T.O.M. · Host Test Client</h1>
+  <div class="muted">P6.5-A · Web Serial connection & HELLO handshake · Protocol 1.0</div>
+
+  <section class="panel">
+    <div>Connection: <span id="connection" class="status">Disconnected</span></div>
+    <div id="device" class="muted">Device: —</div>
+    <button id="connect">Connect USB Device</button>
+    <button id="disconnect" class="danger" disabled>Disconnect</button>
+  </section>
+
+  <section class="panel">
+    <strong>Read-only host commands</strong><br>
+    <button data-command="PING" disabled>PING</button>
+    <button data-command="GET_INFO" disabled>GET_INFO</button>
+    <button data-command="GET_STATUS" disabled>GET_STATUS</button>
+    <button data-command="GET_CAPABILITIES" disabled>GET_CAPABILITIES</button>
+    <button data-command="GET_TEMPLATE_COUNT" disabled>GET_TEMPLATE_COUNT</button>
+    <p class="muted">Perintah ini hanya membaca status. Tidak ada perintah enrollment, commit, atau penghapusan template pada halaman P6.5-A.</p>
+  </section>
+
+  <section class="panel">
+    <strong>Serial log</strong>
+    <button id="clear">Clear log</button>
+    <div id="log" aria-live="polite"></div>
+  </section>
+
+<script>
+(() => {
+  const PROTOCOL = "1.0";
+  const $ = (id) => document.getElementById(id);
+  let port = null, reader = null, writer = null, readTask = null;
+  let buffer = "", sequence = 0, connected = false;
+  const pending = new Map();
+
+  function log(label, value, cls = "") {
+    const line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = "[" + new Date().toLocaleTimeString() + "] " + label +
+      (value === undefined ? "" : " " + (typeof value === "string" ? value : JSON.stringify(value)));
+    $("log").appendChild(line);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  function setConnected(value) {
+    connected = value;
+    $("connection").textContent = value ? "Connected" : "Disconnected";
+    $("connection").className = "status " + (value ? "ok" : "err");
+    $("connect").disabled = value;
+    $("disconnect").disabled = !value;
+    document.querySelectorAll("[data-command]").forEach(b => b.disabled = !value);
+  }
+  function nextId() {
+    sequence += 1;
+    return "p65-" + Date.now().toString(36) + "-" + sequence;
+  }
+  function handleLine(line) {
+    if (!line.trim()) return;
+    let message;
+    try { message = JSON.parse(line); }
+    catch (e) { log("RX INVALID JSON:", line, "err"); return; }
+
+    if (message.type === "event") {
+      log("EVENT", message, "ok");
+      return;
+    }
+    if (message.type === "response") {
+      log("RX", message, message.status === "ok" ? "ok" : "err");
+      const waiter = pending.get(message.id);
+      if (waiter) {
+        pending.delete(message.id);
+        clearTimeout(waiter.timer);
+        waiter.resolve(message);
+      }
+      return;
+    }
+    log("RX UNKNOWN FRAME", message, "err");
+  }
+  async function readLoop() {
+    try {
+      while (connected && reader) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let newline;
+        while ((newline = buffer.indexOf("\n")) !== -1) {
+          const line = buffer.slice(0, newline).replace(/\r$/, "");
+          buffer = buffer.slice(newline + 1);
+          handleLine(line);
+        }
+        if (buffer.length > 4096) {
+          log("RX BUFFER RESET", "line exceeds host safety limit", "err");
+          buffer = "";
+        }
+      }
+    } catch (e) {
+      log("READ ERROR", e.message, "err");
+    } finally {
+      if (connected) {
+        log("SERIAL STREAM CLOSED", "device may have disconnected", "err");
+        await disconnect(false);
+      }
+    }
+  }
+  async function sendCommand(command, data = {}, timeoutMs = 3000) {
+    if (!connected || !writer) throw new Error("Device is not connected");
+    const id = nextId();
+    const request = { type:"command", protocol:PROTOCOL, id, command, data };
+    const responsePromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Timeout waiting response for " + command));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+    });
+    log("TX", request);
+    await writer.write(new TextEncoder().encode(JSON.stringify(request) + "\n"));
+    return await responsePromise;
+  }
+  async function connect() {
+    if (!("serial" in navigator)) {
+      log("WEB SERIAL UNAVAILABLE", "Use current Chrome/Edge on desktop and a secure context (localhost or HTTPS).", "err");
+      return;
+    }
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate:115200 });
+      const decoder = new TextDecoderStream();
+      const readableClosed = port.readable.pipeTo(decoder.writable);
+      reader = decoder.readable.getReader();
+      writer = port.writable.getWriter();
+      setConnected(true);
+      log("PORT OPEN", "115200 baud");
+      readTask = readLoop();
+      readableClosed.catch(e => log("PORT STREAM", e.message, "err"));
+      const hello = await sendCommand("HELLO", {}, 5000);
+      if (hello.status === "ok") {
+        const d = hello.data || {};
+        $("device").textContent = "Device: " + (d.device_type || "unknown") +
+          " · " + (d.hardware || "unknown") + " · FW " + (d.firmware_version || "unknown");
+        log("HANDSHAKE PASS", d, "ok");
+      } else {
+        log("HANDSHAKE FAILED", hello, "err");
+      }
+    } catch (e) {
+      log("CONNECT ERROR", e.message, "err");
+      await disconnect();
+    }
+  }
+  async function disconnect(closePort = true) {
+    setConnected(false);
+    for (const [id, waiter] of pending) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("Serial disconnected"));
+      pending.delete(id);
+    }
+    try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (_) {}
+    try { if (writer) { await writer.close(); writer.releaseLock(); } } catch (_) {}
+    reader = null; writer = null;
+    if (closePort && port) {
+      try { await port.close(); } catch (e) { log("CLOSE ERROR", e.message, "err"); }
+    }
+    port = null;
+    $("device").textContent = "Device: —";
+  }
+
+  $("connect").addEventListener("click", connect);
+  $("disconnect").addEventListener("click", () => disconnect());
+  $("clear").addEventListener("click", () => $("log").replaceChildren());
+  document.querySelectorAll("[data-command]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const command = button.dataset.command;
+      try {
+        const response = await sendCommand(command);
+        if (response.status !== "ok") log(command + " ERROR", response.data, "err");
+      } catch (e) { log(command + " FAILED", e.message, "err"); }
+    });
+  });
+  navigator.serial?.addEventListener("disconnect", () => {
+    log("USB DISCONNECT EVENT", "device removed", "err");
+    disconnect(false);
+  });
+  setConnected(false);
+  log("CLIENT READY", "Select Connect USB Device.");
+})();
+</script>
+</body>
+</html>
