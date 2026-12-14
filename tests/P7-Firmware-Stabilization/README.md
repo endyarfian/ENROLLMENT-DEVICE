@@ -1,0 +1,39 @@
+# P7 — Firmware Stabilization & Release Preparation
+
+P7 is a stabilization track for the existing P6 firmware. It introduces no product features. Work is isolated under `src/firmware-stabilization/`; the validated P6 source remains under `src/protocol/`.
+
+## Build environments
+
+- `p6`: baseline firmware, source filter `src/protocol/`.
+- `p7`: stabilization firmware, source filter `src/firmware-stabilization/`.
+- Default remains `p6` until P7 is release-ready.
+
+## Phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| P7.1 | Source & module architecture audit | Planned |
+| P7.2 | USB CDC & protocol session security | In progress; disconnect/reconnect observed, internal reset still needs direct verification |
+| P7.3 | Enrollment state & recovery audit | Planned |
+| P7.4 | R503, OLED & error recovery audit | Planned |
+| P7.5 | Production configuration & device identity | Planned |
+| P7.6 | Release build verification | Planned |
+| P7.7 | Hardware regression test | Planned |
+
+## Safety rules
+
+- Do not upload firmware without explicit user authorization.
+- Do not execute persistent fingerprint operations without explicit user authorization.
+- Preserve existing fingerprint templates in slots 1 and 2.
+- No template commit, overwrite, delete, or database clear during stabilization unless specifically authorized.
+- A build pass is not a hardware regression pass.
+- Do not mark a phase complete without recorded evidence.
+
+## Validation commands
+
+```powershell
+pio run -e p6
+pio run -e p7
+```
+
+Run both builds after source or build-configuration changes. Do not change `default_envs = p6` until P7 release approval.
