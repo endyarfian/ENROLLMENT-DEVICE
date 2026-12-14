@@ -8,6 +8,7 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <Adafruit_Fingerprint.h>
 #include "pin_config.h"
 #include "protocol_handler.h"
 
