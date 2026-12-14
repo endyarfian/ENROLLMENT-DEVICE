@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**P6 protocol/host integration validation complete. P7 stabilization hardware regression passed for the executed test scope. P8 — Data Communication implementation is in progress; revised 1536-byte R503 export and chunked USB transfer source is committed, build/hardware verification pending.**
+**P6 protocol/host integration validation complete. P7 stabilization hardware regression passed for the executed test scope. P8.2 firmware export and P8.3 HTML Host Test Client transfer validation passed for R503 slots 1 and 2. P8.4 React front-end source is committed; local build and browser/hardware validation are pending.**
 
 Latest firmware identity: `1.0.0-dev` (development, not production). `device_id: null` remains valid for local operation.
 
@@ -147,3 +147,15 @@ Revised source committed on `main`:
 - Host Test Client reassembles chunks, validates transfer metadata, 1536-byte total length and CRC32, redacts chunk payloads in logs, and zeroes its assembled buffer after validation.
 
 This revision is source-committed but **not yet build-verified or hardware-tested**. Next gate: user pulls latest `main`, runs `pio run -e p8`, and shares the full build output. If it passes, request explicit authorization before uploading the changed firmware. First hardware export test: slot 1 only, then re-check count/slots. Preserve slots 1 and 2; no commit/store/delete/clear operations.
+
+
+## P8 latest milestone update — 15 December 2026
+
+- P8.1: R503 1536-byte template size and read-only UpChar path established from the GROW manual and library audit.
+- P8.2: User hardware logs confirm successful 1536-byte exports for slots 1 and 2, four 384-byte chunks per template, and successful firmware cache release.
+- P8.3: Existing HTML Host Test Client successfully reassembled both templates and validated CRC32 (\`0xFDF00704\` for slot 1; \`0x565EAE98\` for slot 2).
+- Post-export read-only integrity: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty. No persistent sensor write/delete operation was performed.
+- P8.4: React + Vite + TypeScript application scaffold and first functional Web Serial flow committed under \`apps/enrollment-web/\`. It includes HELLO, read-only slot inspection, 1536-byte chunked export, CRC32 and SHA-256, operator name/SIM-valid-until fields, and in-memory biometric buffer cleanup.
+- P8.4 validation is pending: user must run \`npm install\` and \`npm run build\`, then test browser connection and export both existing slots. Do not call P8.4 passed until logs are supplied.
+- P8.5 local Node.js API/PostgreSQL and P8.6 end-to-end persistence/retrieval remain not started.
+- \`default_envs = p6\` remains unchanged. Preserve R503 slots 1 and 2. No \`ENROLL_COMMIT\`, store, overwrite, delete or database-clear operations during P8 export tests.
