@@ -1,26 +1,18 @@
 # P6 Protocol Test Suite
 
-The P6 protocol tests are organized by protocol milestone. Each folder contains:
-
-- README.md: purpose, setup, steps, and pass criteria.
-- requests.jsonl: serial commands to send, one JSON object per line.
-- expected-responses.jsonl: representative responses expected from the current firmware.
-
-Some tests produce asynchronous events or require invalid/framing input that is not conveniently represented as ordinary JSONL. Those steps are documented in the stage README.
+Each milestone folder contains a README, serial request fixtures, and
+representative expected responses. Physical-interaction and malformed-framing
+tests are described in the relevant README.
 
 ## Protocol baseline
 
-- Transport: USB CDC serial
-- Baud: 115200
-- Format: 8 data bits, no parity, 1 stop bit (8N1)
-- Encoding: UTF-8
-- Framing: one JSON object per line, LF delimiter; CRLF accepted
+- USB CDC, 115200 baud, 8N1, UTF-8
+- One JSON object per line; LF delimiter, CRLF accepted
 - Maximum line length: 1024 bytes
 - Protocol version: 1.0
+- Use a unique command ID for each command in a session
 
-Always compare response id values with the command sent. Device events do not carry command IDs.
-
-## Milestone order
+## Milestones
 
 - P6.1-A — JSON Lines parser and transport
 - P6.1-B — handshake and device status
@@ -28,3 +20,6 @@ Always compare response id values with the command sent. Device events do not ca
 - P6.2-A — read-only template count
 - P6.2-B — read-only template slot occupancy
 - P6.2-C — read-only next available slot discovery
+- P6.3-A — read-only enrollment preparation and cancellation
+
+The JSONL fixtures are manual serial test vectors, not an automated test runner.
