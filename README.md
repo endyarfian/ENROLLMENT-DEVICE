@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** revised isolated P8.2 implementation now targets the GROW R503's 1536-byte template and chunked USB transfer. Source is committed; build and hardware validation are pending. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
+- **P8 — Data Communication:** P8.2 firmware export and P8.3 HTML Host Test Client transfer validation passed on R503 slots 1 and 2 (1536 bytes each, CRC32 verified). P8.4 React + Vite + TypeScript source is committed; local build and browser/hardware validation are pending. P8.5 API/PostgreSQL and P8.6 end-to-end verification remain ahead.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
@@ -33,6 +33,7 @@ tests/P6-protocol/               P6 protocol tests
 tests/P7-Firmware-Stabilization/ P7 audit and verification records
 tests/P8-Data-Communication/     P8 template export and local data communication
 tests/host-client/               Browser Web Serial Host Test Client
+apps/enrollment-web/             P8.4 React + Vite + TypeScript front-end
 docs/                            Hardware, development, status, test history
 memory.md                        Durable project handoff/context
 platformio.ini                   P0–P8 PlatformIO environments
@@ -71,7 +72,7 @@ The existing safe client supports handshake, read-only inspection, events, and a
 
 ## Fingerprint data safety
 
-Latest read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty, next available slot 3. Preserve slots 1 and 2. P8 export is not yet hardware-verified; do not claim successful template transfer until the 1536-byte payload passes host-side CRC32 validation.
+Latest post-export read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty. Preserve slots 1 and 2. P8.2/P8.3 export was hardware-verified for both occupied slots using 1536-byte transfer and host-side CRC32 validation. The React P8.4 app is not yet build/browser/hardware-verified.
 
 ## Development boundaries
 
@@ -79,3 +80,9 @@ Latest read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, sl
 - React sends exported template data to a local API; React does not connect directly to PostgreSQL.
 - PostgreSQL in Laragon is the temporary development database.
 - Supabase production integration and Fleet Device distribution are later work, not part of P8.
+
+
+## P8.4 React front-end
+
+The React + Vite + TypeScript application is in \`apps/enrollment-web/\`. See its [README](apps/enrollment-web/README.md) and the [P8.4 validation plan](tests/P8-Data-Communication/P8.4-react-frontend/README.md).
+
