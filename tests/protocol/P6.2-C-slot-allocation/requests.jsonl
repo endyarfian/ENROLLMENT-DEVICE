@@ -1,0 +1,4 @@
+{"type":"command","protocol":"1.0","id":"p62c-001","command":"GET_NEXT_AVAILABLE_SLOT","data":{}}
+{"type":"command","protocol":"1.0","id":"p62c-002","command":"GET_TEMPLATE_INFO","data":{"slot":1}}
+{"type":"command","protocol":"1.0","id":"p62c-003","command":"GET_TEMPLATE_COUNT","data":{}}
+{"type":"command","protocol":"1.0","id":"p62c-004","command":"GET_CAPABILITIES","data":{}}
