@@ -4,9 +4,10 @@
 Run controlled regression checks on ESP32-C3 SuperMini, SSD1306 OLED, and R503 after P7 build verification.
 
 ## Preconditions
-- P7.6 build verification completed for the previous source revision; rerun both P6 and P7 builds after the USB session correction.
-- The first P7 image was uploaded successfully to COM7, but its HELLO-then-PING sequence exposed a session-lifecycle defect. Do not count that run as a P7.7 session pass.
-- Obtain explicit authorization before uploading the corrected P7 firmware image.
+- P6 and P7 builds passed for the previous source revision, but the subsequent hardware run showed that the session still dropped: PING passed once, then GET_INFO/GET_STATUS/GET_CAPABILITIES returned SESSION_REQUIRED.
+- The latest source adds a 1,000 ms debounce to the USB Serial/JTAG host-absence check to ignore brief SOF-presence gaps.
+- Rerun both P6 and P7 builds after pulling the debounce correction.
+- Obtain explicit authorization before uploading this newly corrected P7 firmware image.
 - Confirm the target is the ESP32-C3 SuperMini on COM7.
 - Record a fresh read-only R503 template count and slot inspection before testing.
 - Latest known sensor snapshot from P6.5: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3. Re-read before testing rather than assuming this snapshot is still current.
@@ -16,8 +17,8 @@ Run controlled regression checks on ESP32-C3 SuperMini, SSD1306 OLED, and R503 a
 ## Test sequence
 
 ### A. Boot and USB CDC
-- [ ] Build corrected P7 and P6 source.
-- [ ] Upload corrected P7 only after explicit authorization.
+- [ ] Build P6 and P7 after the 1,000 ms USB absence debounce correction.
+- [ ] Upload the newly corrected P7 image only after explicit authorization.
 - [ ] Observe boot and OLED startup.
 - [ ] Connect Host Test Client to COM7 at 115200 baud.
 - [ ] Confirm automatic HELLO and expected device type, hardware, protocol, and ready state.
@@ -63,6 +64,6 @@ Run controlled regression checks on ESP32-C3 SuperMini, SSD1306 OLED, and R503 a
 - Any error/recovery messages and whether recovery succeeded.
 
 ## Result
-Status: **IN PROGRESS — corrected source committed; awaiting local P6/P7 builds and explicit authorization for the corrected P7 upload.**
+Status: **IN PROGRESS — 1,000 ms USB absence debounce committed; awaiting local P6/P7 builds and explicit authorization for the new P7 upload.**
 
 A successful build does not prove hardware behavior. Do not run persistent enrollment, overwrite, delete, or database-clear commands as part of routine regression.
