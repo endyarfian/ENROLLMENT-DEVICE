@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Current status (15 December 2026):** P8.1–P8.5 are passed for their documented test scopes. P8.6 database read-back and independent integrity comparison remains pending.
+**Current status (15 December 2026):** P8.1–P8.5 passed for their documented scopes. P8.6 read-back script returned `P8_6_RESULT: PASS` for returned byte length/CRC32/SHA-256 versus API-returned metadata. Final P8.6 closure remains pending SQL operator/template/audit metadata review and direct comparison against original pre-save React digests if those values are available.
 
 **Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
 
@@ -33,7 +33,7 @@ P8 covers read-only template export, host receipt, local database persistence an
 | P8.3 | Host Web Serial harness, four-chunk reassembly and CRC32 validation | PASS for slots 1 and 2 |
 | P8.4 | React + Vite + TypeScript front-end, Web Serial export and integrity calculation | PASS for tested core workflow |
 | P8.5 | Local Node.js API, XAMPP MySQL schema and React database save | PASS — user confirmed enrollment data/template saved in database |
-| P8.6 | Database template retrieval and independent byte-length/CRC32/SHA-256 comparison | PENDING |
+| P8.6 | Database template retrieval and integrity | Script PASS against API metadata; SQL/audit and original React digest confirmation pending |
 
 ## Stage records
 
@@ -97,18 +97,20 @@ P8.5 is PASS for the exercised save workflow. The exact stored bytes have not ye
 
 ### P8.6 — End-to-End Retrieval and Integrity
 
-Next test:
-1. Use the operator ID returned by the successful save.
-2. GET `/api/v1/enrollments/:id/template`.
-3. Decode returned Base64 in a local test script or controlled test utility; do not print the biometric bytes.
-4. Verify byte length = 1536.
-5. Recompute CRC32 and compare with the React pre-save value.
-6. Recompute SHA-256 and compare with the React pre-save value.
-7. Confirm the associated operator/template/audit metadata exists.
-8. Re-check the R503 read-only state: count 2; slots 1 and 2 occupied; slot 3 empty.
+**Observed user result:** the PowerShell read-back script returned `P8_6_RESULT: 'PASS'`. It calculated the retrieved byte length, CRC32 and SHA-256 and compared them with the metadata returned by the API. The user also reports running the SQL metadata query, but the query output has not yet been supplied for review.
 
-Do not call P8.6 PASS until the read-back byte length, CRC32 and SHA-256 all match. Avoid repeated POST saves; one successful persisted record is enough for the first retrieval test.
+**Evidence boundary:** the script PASS confirms internal consistency between the retrieved bytes and API-returned metadata for the checks it performs. It does not, by itself, prove equality with the original pre-save React CRC32/SHA-256 values. Do not mark the entire P8.6 gate closed until the SQL relationship/audit output is reviewed and the original-digest comparison is confirmed where available.
 
+SQL metadata-only confirmation should show:
+- operator_id and template_id populated and correctly related;
+- template_length = 1536;
+- CRC32 and SHA-256 populated;
+- source_slot matches the exported sensor slot;
+- matching audit event `ENROLLMENT_STORED`.
+
+Never select, export, screenshot or paste `template_data`. Do not paste Base64 or raw biometric bytes.
+
+The retrieval procedure and PowerShell script above remain the reproducible test record. No additional POST save or sensor operation is needed just to complete this documentation gate.
 ## Data safety and constraints
 
 - Fingerprint templates are sensitive biometric data.
