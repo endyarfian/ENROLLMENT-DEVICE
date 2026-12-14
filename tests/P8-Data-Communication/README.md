@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Status:** P8.1 source feasibility is documented; P8.2 firmware implementation is drafted. Build and hardware verification are pending.  
+**Status:** Initial P8.2 build and first hardware run completed. USB/protocol checks passed; template export failed with `TEMPLATE_TRANSFER_INVALID`. P8.3 diagnostic firmware source is now prepared; rebuild and hardware re-test are pending.  
 **Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
 
 ## Objective
