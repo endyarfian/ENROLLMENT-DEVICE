@@ -38,10 +38,6 @@ constexpr uint32_t R503_RECOVERY_INTERVAL_MS = 5000;
 constexpr uint8_t R503_FAILURES_BEFORE_RECOVERY = 3;
 uint8_t consecutiveR503Failures = 0;
 
-// USB Serial/JTAG reports bus resets asynchronously. Do not poll operator bool()
-// for session teardown: its connection state can transiently be false while
-// Web Serial is still exchanging protocol traffic.
-volatile bool usbBusResetPending = false;
 
 AtomicProtocol::DeviceStatus deviceStatus = {
     false, false, false, false, false, false, false, 0,
@@ -179,23 +175,14 @@ void pollUsbSerial() {
   processReceivedLine(line);
 }
 
-// USB Serial/JTAG bus-reset notification is handled asynchronously. This is
-// more reliable than polling `if (Serial)`, which may report a transient
-// disconnected state while the Web Serial host is still active. A bus reset
-// invalidates the current protocol session and discards volatile state only.
-void onUsbCdcEvent(void *arg, esp_event_base_t eventBase, int32_t eventId,
-                   void *eventData) {
-  (void)arg;
-  (void)eventBase;
-  (void)eventData;
-  if (eventId == ARDUINO_HW_CDC_BUS_RESET_EVENT) {
-    usbBusResetPending = true;
-  }
-}
-
+// HWCDC::isPlugged() checks the USB Serial/JTAG host-presence signal. This is
+// intentionally used instead of `if (Serial)`: HWCDC::operator bool() checks
+// CDC activity/connection state and can be false even while the USB host is
+// physically present. A physical USB detach ends the authorized session and
+// discards volatile state only. Closing a browser Web Serial port alone does
+// not necessarily detach the USB host and therefore does not end this session.
 void handleUsbConnectionState() {
-  if (!usbBusResetPending) return;
-  usbBusResetPending = false;
+  if (HWCDC::isPlugged()) return;
   if (!session.isActive()) return;
 
   session.deactivate();
@@ -303,7 +290,6 @@ void pollFingerPresence() {
 
 void setup() {
   Serial.begin(HardwareConfig::USB_BAUD);
-  Serial.onEvent(ARDUINO_HW_CDC_BUS_RESET_EVENT, onUsbCdcEvent);
   const uint32_t startedAt = millis();
   while (!Serial && (millis() - startedAt) < 8000UL) delay(10);
   initializeHardware();
