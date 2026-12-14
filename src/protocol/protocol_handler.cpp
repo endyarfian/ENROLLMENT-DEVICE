@@ -9,6 +9,7 @@ namespace {
 constexpr char DEVICE_TYPE[] = "ATOMIC_ENROLLMENT_DEVICE";
 constexpr char HARDWARE_TYPE[] = "ESP32-C3";
 constexpr char FIRMWARE_VERSION[] = "1.0.0-dev";
+constexpr uint16_t MAX_TEMPLATE_SLOT = 1023;
 
 void buildErrorResponse(const char *id, const char *code, String &out) {
   JsonDocument response;
@@ -17,7 +18,6 @@ void buildErrorResponse(const char *id, const char *code, String &out) {
   response["id"] = id;
   response["status"] = "error";
   response["data"]["code"] = code;
-
   out = "";
   serializeJson(response, out);
 }
@@ -26,14 +26,13 @@ bool isValidId(const JsonVariantConst &value) {
   if (!value.is<const char *>()) return false;
   const char *id = value.as<const char *>();
   if (id == nullptr) return false;
-
   const size_t length = strlen(id);
   return length > 0 && length <= MAX_COMMAND_ID_LENGTH;
 }
 
 void addIdentity(JsonObject data, const DeviceStatus &status) {
   data["device_type"] = DEVICE_TYPE;
-  data["device_id"] = nullptr; // Provisioning is not implemented in P6.1-B.
+  data["device_id"] = nullptr;
   data["firmware_version"] = FIRMWARE_VERSION;
   data["protocol_version"] = PROTOCOL_VERSION;
   data["hardware"] = HARDWARE_TYPE;
@@ -48,6 +47,7 @@ void addCapabilities(JsonObject data) {
   commands.add("GET_STATUS");
   commands.add("GET_CAPABILITIES");
   commands.add("GET_TEMPLATE_COUNT");
+  commands.add("GET_TEMPLATE_INFO");
 
   JsonArray features = data["features"].to<JsonArray>();
   features.add("usb_cdc");
@@ -57,10 +57,12 @@ void addCapabilities(JsonObject data) {
   features.add("event_protocol");
   features.add("finger_presence_events");
   features.add("template_count_read");
+  features.add("template_slot_status_read");
 
   data["fingerprint_template_read"] = false;
   data["fingerprint_template_write"] = false;
   data["fingerprint_template_delete"] = false;
+  data["template_slot_status_read"] = true;
 }
 
 } // namespace
@@ -69,7 +71,6 @@ bool handleLine(const String &line, String &responseLine,
                 const DeviceStatus &deviceStatus) {
   JsonDocument request;
   const DeserializationError parseError = deserializeJson(request, line);
-
   if (parseError) {
     buildErrorResponse(nullptr, "INVALID_MESSAGE", responseLine);
     return false;
@@ -86,24 +87,20 @@ bool handleLine(const String &line, String &responseLine,
     buildErrorResponse(nullptr, "INVALID_MESSAGE", responseLine);
     return false;
   }
-
   if (!request["type"].is<const char *>() ||
       strcmp(request["type"].as<const char *>(), "command") != 0) {
     buildErrorResponse(id, "INVALID_MESSAGE", responseLine);
     return false;
   }
-
   if (!request["protocol"].is<const char *>() ||
       strcmp(request["protocol"].as<const char *>(), PROTOCOL_VERSION) != 0) {
     buildErrorResponse(id, "INVALID_PROTOCOL", responseLine);
     return false;
   }
-
   if (!isValidId(request["id"])) {
     buildErrorResponse(nullptr, "INVALID_ID", responseLine);
     return false;
   }
-
   if (!request["command"].is<const char *>() ||
       !request["data"].is<JsonObject>()) {
     buildErrorResponse(id, "INVALID_DATA", responseLine);
@@ -111,7 +108,6 @@ bool handleLine(const String &line, String &responseLine,
   }
 
   const char *command = request["command"].as<const char *>();
-
   JsonDocument response;
   response["type"] = "response";
   response["protocol"] = PROTOCOL_VERSION;
@@ -121,19 +117,15 @@ bool handleLine(const String &line, String &responseLine,
 
   if (strcmp(command, "PING") == 0) {
     data["pong"] = true;
-  } else if (strcmp(command, "HELLO") == 0) {
-    addIdentity(data, deviceStatus);
-  } else if (strcmp(command, "GET_INFO") == 0) {
+  } else if (strcmp(command, "HELLO") == 0 || strcmp(command, "GET_INFO") == 0) {
     addIdentity(data, deviceStatus);
   } else if (strcmp(command, "GET_STATUS") == 0) {
     data["oled"] = deviceStatus.oledReady ? "ok" : "error";
     data["r503"] = deviceStatus.sensorReady ? "ok" : "error";
     data["display"] = deviceStatus.displayAwake ? "awake" : "sleep";
-    if (deviceStatus.fingerStateKnown) {
-      data["finger_present"] = deviceStatus.fingerPresent;
-    } else {
-      data["finger_present"] = nullptr;
-    }
+    data["finger_present"] = deviceStatus.fingerStateKnown
+                                 ? JsonVariant(deviceStatus.fingerPresent)
+                                 : JsonVariant();
     data["wakeup_gpio6"] = deviceStatus.wakeupPinLow ? "low" : "high";
   } else if (strcmp(command, "GET_CAPABILITIES") == 0) {
     addCapabilities(data);
@@ -146,6 +138,26 @@ bool handleLine(const String &line, String &responseLine,
       data["code"] = "SENSOR_READ_FAILED";
     } else {
       data["template_count"] = deviceStatus.templateCount;
+    }
+  } else if (strcmp(command, "GET_TEMPLATE_INFO") == 0) {
+    if (!request["data"]["slot"].is<uint16_t>()) {
+      response["status"] = "error";
+      data["code"] = "INVALID_DATA";
+    } else {
+      const uint16_t slot = request["data"]["slot"].as<uint16_t>();
+      if (slot < 1 || slot > MAX_TEMPLATE_SLOT) {
+        response["status"] = "error";
+        data["code"] = "INVALID_DATA";
+      } else if (!deviceStatus.sensorReady) {
+        response["status"] = "error";
+        data["code"] = "SENSOR_UNAVAILABLE";
+      } else if (!deviceStatus.templateSlotKnown || deviceStatus.templateSlot != slot) {
+        response["status"] = "error";
+        data["code"] = "SENSOR_READ_FAILED";
+      } else {
+        data["slot"] = slot;
+        data["occupied"] = deviceStatus.templateSlotOccupied;
+      }
     }
   } else {
     response["status"] = "error";
