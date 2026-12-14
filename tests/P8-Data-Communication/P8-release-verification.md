@@ -17,7 +17,7 @@ Operator lifecycle, SIM-expiry business policy, duplicate enrollment rules, oper
 | P8.3 | HTML Web Serial host reassembly and CRC32 | PASS |
 | P8.4 | React Web Serial export and integrity calculation | PASS for tested core workflow |
 | P8.5 | React → API → XAMPP MySQL save | USER-CONFIRMED PASS |
-| P8.6 | API/database read-back | Script PASS against API-returned metadata; final SQL/audit and original-digest comparison pending |
+| P8.6 | API/database read-back | PASS — read-back script plus SQL metadata/audit query |
 
 ### P8.2/P8.3 observed values
 
