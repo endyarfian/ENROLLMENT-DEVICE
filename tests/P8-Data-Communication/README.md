@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Status:** Defined; implementation not started.  
+**Status:** Defined; P8.1 source audit in progress, hardware verification pending.  
 **Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
 
 ## Objective
@@ -27,7 +27,7 @@ The current scope is only template export, transfer, local database storage, and
 ### P8.1 — R503 Template Export Feasibility
 Audit the exact pinned Adafruit Fingerprint library and current P6/P7 services. Establish the real read-only export API/command sequence, payload length, packet framing, transfer limits, timeout behavior, and integrity checks. Distinguish source-level evidence from hardware proof.
 
-**Exit gate:** a documented read-only export method and justified transfer protocol. No firmware changes or uploads in this audit.
+**Current source finding:** feasible with a custom receiver/parser. The pinned library exposes loadModel(slot) + getModel(); its official example demonstrates 512 template bytes in two data packets. Hardware verification remains pending. See [P8.1 audit report](./P8.1-template-export-feasibility/AUDIT-REPORT.md). No firmware changes or uploads have been made.
 
 ### P8.2 — Firmware Template Export
 After P8.1, implement a dedicated read-only export command in the P7 stabilization codebase. Use bounded transfer framing; include transfer identity, slot, length/chunk metadata, and integrity validation as justified by the audit. Enforce an active USB session and reject invalid slots or incomplete requests.
