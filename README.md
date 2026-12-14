@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** P8.1–P8.5 passed for their documented scopes. P8.2 firmware export is HARDWARE PASS for R503 slots 1 and 2; P8.3 host harness, P8.4 React export workflow, and P8.5 React-to-XAMPP-MySQL save are PASS. P8.6 read-back script returned `P8_6_RESULT: PASS` for returned length/CRC32/SHA-256 versus API metadata; strict comparison to the original pre-save React digests and SQL operator/template/audit metadata confirmation remain pending.
+- **P8 — Data Communication:** P8.1–P8.5 passed for their documented scopes. P8.2 firmware export is HARDWARE PASS for R503 slots 1 and 2; P8.3 host harness, P8.4 React export workflow, and P8.5 React-to-XAMPP-MySQL save are PASS. P8.6 read-back script returned `P8_6_RESULT: PASS`; the subsequent SQL query confirmed operator/template linkage, 1536-byte format, matching slot-1 CRC32, source slot and `ENROLLMENT_STORED` audit event. The full SHA-256 hex was truncated in phpMyAdmin output, but its database field is populated.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
@@ -72,7 +72,7 @@ The existing safe client supports handshake, read-only inspection, events, and a
 
 ## Fingerprint data safety
 
-Latest confirmed sensor baseline: template count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty (read-only checks before/around P8 export). P8.2/P8.3 exported and verified both occupied templates at 1536 bytes; React P8.4 repeated the core export workflow. P8.5 save to XAMPP MySQL was confirmed by the user. P8.6 retrieval script reported PASS against the API-returned metadata; the SQL relationship/audit query and comparison against the original React pre-save digests are still outstanding.
+Latest confirmed sensor baseline: template count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty (read-only checks before/around P8 export). P8.2/P8.3 exported and verified both occupied templates at 1536 bytes; React P8.4 repeated the core export workflow. P8.5 save to XAMPP MySQL was confirmed by the user. P8.6 retrieval script returned PASS against API-returned metadata; SQL query also confirmed operator/template linkage, 1536-byte length, slot-1 CRC32, source slot and `ENROLLMENT_STORED` audit event. Full SHA-256 hex was truncated in the displayed SQL output.
 
 Never share raw template bytes or Base64. Preserve slots 1 and 2; do not perform sensor writes/deletes during this validation.
 
