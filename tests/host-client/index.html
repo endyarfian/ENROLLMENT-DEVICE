@@ -43,6 +43,14 @@
   </section>
 
   <section class="panel">
+    <strong>P8 · Read-only template export</strong><br>
+    <button data-export-slot="1" disabled>Export template · slot 1</button>
+    <button data-export-slot="2" disabled>Export template · slot 2</button>
+    <div id="export-status" class="muted">Belum ada pengujian ekspor.</div>
+    <p class="muted">Membaca template tersimpan dari R503 dan memvalidasi Base64, panjang 512 byte, serta CRC32 di browser. Payload biometrik tidak ditampilkan atau ditulis ke serial log. Tidak ada perintah commit, overwrite, atau delete.</p>
+  </section>
+
+  <section class="panel">
     <strong>P6.5-D · Enrollment workflow (non-persistent)</strong><br>
     <button data-command="ENROLL_PREPARE" disabled>1 · ENROLL_PREPARE</button>
     <button data-command="ENROLL_CAPTURE_FIRST" disabled>2 · CAPTURE FIRST</button>
