@@ -1,6 +1,6 @@
 # A.T.O.M. Enrollment Web — P8.5
 
-React + Vite + TypeScript front-end for the ESP32-C3 Enrollment Device. The P8.4 browser-to-device export workflow passed on R503 slots 1 and 2. P8.5 adds local API persistence through the Node.js + TypeScript backend and XAMPP MySQL/MariaDB.
+React + Vite + TypeScript front-end for the ESP32-C3 Enrollment Device. The P8.4 browser-to-device export workflow passed on R503 slots 1 and 2. P8.5 adds local API persistence through the Node.js + TypeScript backend and XAMPP MySQL/MariaDB. The user confirmed the React save workflow successfully inserted enrollment/template data into the database.
 
 ## Requirements
 
@@ -61,6 +61,12 @@ npm run preview
 - Browser memory zeroing is best-effort and cannot guarantee removal of runtime-managed copies.
 - The local API is unauthenticated in this development milestone and must remain bound to localhost. Do not expose it to a LAN or public network.
 
-## Current validation status
+## Current validation status — 15 December 2026
 
-P8.4 device export passed for slots 1 and 2. P8.5 backend source is implemented; the user confirmed the backend TypeScript typecheck/build and `/health` database connection. The React-to-API integration in this revision still requires a fresh frontend build and browser save test. Do not claim persistence is verified until P8.6 retrieval and hash comparison pass.
+- P8.4 device export: PASS for tested core workflow, slots 1 and 2.
+- P8.5 backend TypeScript typecheck/build: user-confirmed PASS.
+- P8.5 API health: user-confirmed `status=ok`, `database=connected`.
+- P8.5 React-to-API save: user-confirmed PASS after local CORS configuration allowed both `127.0.0.1:5173` and `localhost:5173`.
+- P8.6 retrieval script: user supplied `P8_6_RESULT: 'PASS'` for returned length/CRC32/SHA-256 compared with API-returned metadata. SQL operator/template/audit output and direct comparison to original React pre-save digests remain pending review.
+
+The P8.5 save path is confirmed for the exercised workflow. Do not describe the complete P8.6 round-trip as closed until the remaining metadata/original-digest evidence is confirmed. The frontend production build for the final integrated revision has not been separately evidenced in the supplied logs.
