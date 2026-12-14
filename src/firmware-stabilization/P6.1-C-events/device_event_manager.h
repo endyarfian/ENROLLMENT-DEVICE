@@ -11,6 +11,7 @@ public:
   void updateFingerPresence(bool present, bool stateKnown,
                             bool sessionActive, bool eventsEnabled = true);
   void serviceFingerEvents(bool sessionActive);
+  void resetSessionEvents();
 
 private:
   bool readyEventSent = false;
