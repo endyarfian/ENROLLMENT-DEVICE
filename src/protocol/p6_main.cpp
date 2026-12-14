@@ -2,6 +2,7 @@
 // Stage-specific modules live in P6.1-A through P6.2-A directories.
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -59,9 +60,8 @@ void processReceivedLine(const String &line) {
     Serial.println(response);
   }
 
-  // Activate the session only when a syntactically valid HELLO receives
-  // a matching successful response. Invalid HELLO-shaped messages do not
-  // unlock asynchronous events.
+  // Activate the session only when a valid HELLO receives a matching
+  // successful response. Invalid HELLO-shaped messages do not unlock events.
   if (session.activateAfterSuccessfulHello(line, response)) {
     events.serviceHandshakeEvents(deviceStatus);
   }
