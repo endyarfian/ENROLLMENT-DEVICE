@@ -23,9 +23,9 @@ constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
 constexpr uint8_t COLOR_BLUE = FINGERPRINT_LED_BLUE;
 constexpr uint8_t COLOR_PURPLE = FINGERPRINT_LED_PURPLE;
 
-// Requested repeating color order: blue -> purple -> red -> purple -> blue.
+// Idle starts at purple so solid blue is reserved for active touch feedback.
+// Repeating order: purple -> red -> purple -> blue -> purple.
 constexpr uint8_t IDLE_COLOR_SEQUENCE[] = {
-    COLOR_BLUE,
     COLOR_PURPLE,
     COLOR_RED,
     COLOR_PURPLE,
