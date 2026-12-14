@@ -12,6 +12,6 @@ Audit the copied P7 source tree, module boundaries, build inclusion, duplicate e
 - [ ] Confirm P6 source remains unchanged.
 
 ## Result
-Status: NOT RUN.
+Static audit completed with findings. Acceptance: NOT PASS — remediation required.
 
-Record source references, findings, fixes, and build evidence here. Do not claim PASS until all checklist items are reviewed.
+See [AUDIT-REPORT.md](./AUDIT-REPORT.md) for findings F01–F05, severity, and required actions. Build verification and hardware verification remain separate pending activities.
