@@ -13,12 +13,12 @@
     button:disabled { opacity:.4; cursor:not-allowed; }
     .danger { background:#813d45; } .status { font-weight:650; }
     #log { height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b1017; padding:12px; border-radius:8px; font:12px/1.5 ui-monospace,Consolas,monospace; }
-    .ok { color:#7de0a2; } .err { color:#ff9292; }
+    .ok { color:#7de0a2; } .err { color:#ff9292; }\n    .note { color:#e8c878; }
   </style>
 </head>
 <body>
   <h1>A.T.O.M. · Host Test Client</h1>
-  <div class="muted">P6.5-A/B/C/D · Web Serial host integration · Protocol 1.0</div>
+  <div class="muted">P6.5 + P8 · Web Serial host integration · Protocol 1.0</div>
 
   <section class="panel">
     <div>Connection: <span id="connection" class="status">Disconnected</span></div>
@@ -62,7 +62,7 @@
   const PROTOCOL = "1.0";
   const $ = (id) => document.getElementById(id);
   let port = null, reader = null, writer = null, readTask = null;
-  let buffer = "", sequence = 0, connected = false;
+  let buffer = "", sequence = 0, connected = false, sessionReady = false;
   const pending = new Map();
 
   function log(label, value, cls = "") {
@@ -79,7 +79,7 @@
     $("connection").className = "status " + (value ? "ok" : "err");
     $("connect").disabled = value;
     $("disconnect").disabled = !value;
-    document.querySelectorAll("[data-command]").forEach(b => b.disabled = !value);
+    document.querySelectorAll("[data-command], [data-export-slot]").forEach(b => b.disabled = !value || !sessionReady);
   }
   function nextId() {
     sequence += 1;
@@ -96,7 +96,7 @@
       return;
     }
     if (message.type === "response") {
-      log("RX", message, message.status === "ok" ? "ok" : "err");
+      const safeMessage = JSON.parse(JSON.stringify(message));\n      if (safeMessage.data && safeMessage.data.template_base64) {\n        safeMessage.data.template_base64 = "[REDACTED: biometric payload]";\n      }\n      log("RX", safeMessage, message.status === "ok" ? "ok" : "err");
       const waiter = pending.get(message.id);
       if (waiter) {
         pending.delete(message.id);
@@ -195,10 +195,69 @@
     $("device").textContent = "Device: —";
   }
 
-  $("connect").addEventListener("click", connect);
+
+  function decodeBase64Strict(value) {
+    if (typeof value !== "string" || value.length === 0 || value.length % 4 !== 0 ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+      throw new Error("Base64 format invalid");
+    }
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  function crc32(bytes) {
+    let crc = 0xFFFFFFFF;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) {
+        crc = (crc >>> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
+      }
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  async function exportTemplate(slot, button) {
+    button.disabled = true;
+    $("export-status").textContent = "Mengekspor slot " + slot + "…";
+    try {
+      const response = await sendCommand("EXPORT_TEMPLATE", { slot }, 15000);
+      if (response.status !== "ok") {
+        throw new Error((response.data && response.data.code) || "EXPORT_FAILED");
+      }
+      const data = response.data || {};
+      if (data.slot !== slot || data.template_format !== "r503-template-512-byte-v1" ||
+          data.encoding !== "base64" || data.read_only !== true) {
+        throw new Error("Metadata ekspor tidak sesuai kontrak P8");
+      }
+      const bytes = decodeBase64Strict(data.template_base64);
+      if (data.template_length !== 512 || bytes.length !== 512) {
+        throw new Error("Panjang template bukan 512 byte");
+      }
+      const actualCrc = crc32(bytes);
+      const expectedCrc = Number(data.crc32) >>> 0;
+      if (!Number.isFinite(Number(data.crc32)) || actualCrc !== expectedCrc) {
+        throw new Error("CRC32 mismatch: expected " + expectedCrc + ", actual " + actualCrc);
+      }
+      $("export-status").textContent =
+        "PASS · slot " + slot + " · 512 byte · Base64 valid · CRC32 0x" +
+        actualCrc.toString(16).padStart(8, "0").toUpperCase();
+      log("P8 EXPORT VALIDATION PASS", {
+        slot, template_length: bytes.length, encoding: "base64",
+        crc32: "0x" + actualCrc.toString(16).padStart(8, "0").toUpperCase(),
+        read_only: true, biometric_payload: "not logged"
+      }, "ok");
+      bytes.fill(0);
+    } catch (e) {
+      $("export-status").textContent = "FAIL · slot " + slot + " · " + e.message;
+      log("P8 EXPORT VALIDATION FAILED", { slot, error: e.message }, "err");
+    } finally {
+      button.disabled = !connected || !sessionReady;
+    }
+  }
+\n  $("connect").addEventListener("click", connect);
   $("disconnect").addEventListener("click", () => disconnect());
   $("clear").addEventListener("click", () => $("log").replaceChildren());
-  document.querySelectorAll("[data-command]").forEach(button => {
+  document.querySelectorAll("[data-export-slot]").forEach(button => {\n    button.addEventListener("click", () => exportTemplate(Number(button.dataset.exportSlot), button));\n  });\n  document.querySelectorAll("[data-command]").forEach(button => {
     button.addEventListener("click", async () => {
       const command = button.dataset.command;
       const data = button.dataset.slot ? { slot:Number(button.dataset.slot) } : {};
