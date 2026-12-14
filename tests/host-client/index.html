@@ -239,7 +239,9 @@
     try {
       const response = await sendCommand("EXPORT_TEMPLATE", { slot }, 15000);
       if (response.status !== "ok") {
-        throw new Error((response.data && response.data.code) || "EXPORT_FAILED");
+        const error = new Error((response.data && response.data.code) || "EXPORT_FAILED");
+        error.responseData = response.data || {};
+        throw error;
       }
       const data = response.data || {};
       if (data.slot !== slot || data.template_format !== "r503-template-512-byte-v1" ||
@@ -266,7 +268,17 @@
       bytes.fill(0);
     } catch (e) {
       $("export-status").textContent = "FAIL · slot " + slot + " · " + e.message;
-      log("P8 EXPORT VALIDATION FAILED", { slot, error: e.message }, "err");
+      const failure = e.responseData || null;
+      log("P8 EXPORT VALIDATION FAILED", {
+        slot,
+        error: e.message,
+        failure_stage: failure ? failure.failure_stage : undefined,
+        packet_index: failure ? failure.packet_index : undefined,
+        packet_type: failure ? failure.packet_type : undefined,
+        packet_length: failure ? failure.packet_length : undefined,
+        header_bytes_scanned: failure ? failure.header_bytes_scanned : undefined,
+        body_bytes_received: failure ? failure.body_bytes_received : undefined
+      }, "err");
     } finally {
       button.disabled = !connected || !sessionReady;
     }
