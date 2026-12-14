@@ -3,22 +3,40 @@
 namespace AtomicProtocol {
 namespace {
 
+// The standard R503 Aura LED supports discrete red, blue, and purple colors.
+// Gradual OFF followed by gradual ON gives a soft fade-through-dark transition;
+// it is not a true simultaneous RGB crossfade.
 constexpr uint8_t LED_SPEED = 40;
 constexpr uint8_t LED_FLASH_COUNT = 2;
+constexpr uint32_t LED_MIN_CYCLE_MS = 5000UL;
 constexpr uint32_t LED_FLASH_DURATION_MS =
-    static_cast<uint32_t>(LED_SPEED) * 10UL * LED_FLASH_COUNT;
-constexpr uint32_t IDLE_COLOR_INTERVAL_MS = 5000UL;
+    LED_MIN_CYCLE_MS * LED_FLASH_COUNT;
+constexpr uint32_t IDLE_FADE_STEP_MS = LED_MIN_CYCLE_MS;
 
 constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
 constexpr uint8_t COLOR_BLUE = FINGERPRINT_LED_BLUE;
+constexpr uint8_t COLOR_PURPLE = FINGERPRINT_LED_PURPLE;
+
+enum class IdleFadePhase : uint8_t {
+  FadeIn,
+  FadeOut
+};
+
+// Desired repeating color order: blue -> purple -> red -> purple -> blue.
+constexpr uint8_t IDLE_COLORS[] = {
+    COLOR_BLUE, COLOR_PURPLE, COLOR_RED, COLOR_PURPLE
+};
+constexpr uint8_t IDLE_COLOR_COUNT =
+    sizeof(IDLE_COLORS) / sizeof(IDLE_COLORS[0]);
 
 bool initialized = false;
 bool fingerIsPresent = false;
 bool transientFeedbackActive = false;
 bool touchLedActive = false;
-uint8_t idleColor = COLOR_BLUE;
+uint8_t idleColorIndex = 0;
+IdleFadePhase idleFadePhase = IdleFadePhase::FadeIn;
 uint32_t transientFeedbackUntil = 0;
-uint32_t nextIdleColorChangeAt = 0;
+uint32_t nextIdleFadeAt = 0;
 
 bool setAura(Adafruit_Fingerprint &finger, uint8_t mode, uint8_t speed,
              uint8_t color, uint8_t count) {
@@ -29,10 +47,26 @@ void setTouchBlue(Adafruit_Fingerprint &finger) {
   setAura(finger, FINGERPRINT_LED_ON, 0, COLOR_BLUE, 0);
 }
 
-void setIdleBreathing(Adafruit_Fingerprint &finger, uint32_t now) {
+void beginIdleFadeIn(Adafruit_Fingerprint &finger, uint32_t now) {
   touchLedActive = false;
-  setAura(finger, FINGERPRINT_LED_BREATHING, LED_SPEED, idleColor, 0);
-  nextIdleColorChangeAt = now + IDLE_COLOR_INTERVAL_MS;
+  idleFadePhase = IdleFadePhase::FadeIn;
+  setAura(finger, FINGERPRINT_LED_GRADUAL_ON, LED_SPEED,
+          IDLE_COLORS[idleColorIndex], 0);
+  nextIdleFadeAt = now + IDLE_FADE_STEP_MS;
+}
+
+void advanceIdleFade(Adafruit_Fingerprint &finger, uint32_t now) {
+  if (idleFadePhase == IdleFadePhase::FadeIn) {
+    setAura(finger, FINGERPRINT_LED_GRADUAL_OFF, LED_SPEED,
+            IDLE_COLORS[idleColorIndex], 0);
+    idleFadePhase = IdleFadePhase::FadeOut;
+  } else {
+    idleColorIndex = (idleColorIndex + 1U) % IDLE_COLOR_COUNT;
+    setAura(finger, FINGERPRINT_LED_GRADUAL_ON, LED_SPEED,
+            IDLE_COLORS[idleColorIndex], 0);
+    idleFadePhase = IdleFadePhase::FadeIn;
+  }
+  nextIdleFadeAt = now + IDLE_FADE_STEP_MS;
 }
 
 } // namespace
@@ -42,12 +76,13 @@ void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady) {
   fingerIsPresent = false;
   transientFeedbackActive = false;
   touchLedActive = false;
-  idleColor = COLOR_BLUE;
+  idleColorIndex = 0;
+  idleFadePhase = IdleFadePhase::FadeIn;
   transientFeedbackUntil = 0;
-  nextIdleColorChangeAt = 0;
+  nextIdleFadeAt = 0;
 
   if (!initialized) return;
-  setIdleBreathing(finger, millis());
+  beginIdleFadeIn(finger, millis());
 }
 
 void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
@@ -64,13 +99,13 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
       setTouchBlue(finger);
       touchLedActive = true;
     } else {
-      setIdleBreathing(finger, now);
+      idleColorIndex = 0;
+      beginIdleFadeIn(finger, now);
     }
     return;
   }
 
   if (fingerIsPresent) {
-    // Send the steady-blue command only on entry, not on every poll cycle.
     if (!touchLedActive) {
       setTouchBlue(finger);
       touchLedActive = true;
@@ -79,13 +114,13 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
   }
 
   if (touchLedActive) {
-    setIdleBreathing(finger, now);
+    idleColorIndex = 0;
+    beginIdleFadeIn(finger, now);
     return;
   }
 
-  if (static_cast<int32_t>(now - nextIdleColorChangeAt) >= 0) {
-    idleColor = (idleColor == COLOR_BLUE) ? COLOR_RED : COLOR_BLUE;
-    setIdleBreathing(finger, now);
+  if (static_cast<int32_t>(now - nextIdleFadeAt) >= 0) {
+    advanceIdleFade(finger, now);
   }
 }
 
@@ -96,12 +131,13 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
   const uint8_t color = (success && !cancelled) ? COLOR_BLUE : COLOR_RED;
   if (!setAura(finger, FINGERPRINT_LED_FLASHING, LED_SPEED, color,
                LED_FLASH_COUNT)) {
-    // Keep the current visual state if the LED command itself fails.
     return;
   }
 
   touchLedActive = false;
   transientFeedbackActive = true;
+  // R503 documentation specifies a minimum 5-second cycle. Avoid the old
+  // speed*10ms estimate, which could restore idle state before two flashes end.
   transientFeedbackUntil = now + LED_FLASH_DURATION_MS;
 }
 
