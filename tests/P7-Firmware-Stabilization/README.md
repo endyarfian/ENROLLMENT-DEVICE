@@ -12,7 +12,7 @@ P7 is a stabilization track for the existing P6 firmware. It introduces no produ
 
 | Phase | Scope | Status |
 |---|---|---|
-| P7.1 | Source & module architecture audit | Planned |
+| P7.1 | Source & module architecture audit | Static audit complete with findings; remediation required |
 | P7.2 | USB CDC & protocol session security | In progress; disconnect/reconnect observed, internal reset still needs direct verification |
 | P7.3 | Enrollment state & recovery audit | Planned |
 | P7.4 | R503, OLED & error recovery audit | Planned |
