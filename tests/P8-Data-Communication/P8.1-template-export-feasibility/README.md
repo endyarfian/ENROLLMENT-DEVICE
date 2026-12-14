@@ -1,6 +1,6 @@
 # P8.1 — R503 Template Export Feasibility
 
-**Status:** Not started. Source/library audit and read-only feasibility investigation.  
+**Status:** Source-level feasibility confirmed; hardware verification pending. P8.1 is not complete.  
 **Parent:** [P8 — Data Communication](../README.md)
 
 ## Objective
@@ -9,12 +9,12 @@ Determine whether the pinned R503 library and current firmware can export an alr
 
 ## Investigation checklist
 
-- [ ] Confirm the exact Adafruit Fingerprint library version resolved by PlatformIO.
-- [ ] Inspect the pinned library implementation and protocol commands for reading/downloading a stored template.
-- [ ] Identify the exact API sequence for selecting an occupied slot, loading the template into a sensor character buffer, and transferring bytes to ESP32.
+- [x] Confirm exact Adafruit Fingerprint library version: 2.1.4, pinned in platformio.ini.
+- [x] Inspect pinned library API/source: loadModel(slot) followed by getModel().
+- [x] Identify source-level sequence: loadModel(slot) loads flash template to character buffer 1; getModel() starts UART upload. Actual R503 hardware confirmation remains pending.
 - [ ] Distinguish loading a sensor template from downloading template bytes to the host.
-- [ ] Determine actual payload length, packet framing, packet size, checksum behavior, timeout, and error codes from source/protocol evidence.
-- [ ] Confirm the method is read-only with respect to sensor flash.
+- [x] Source/example evidence: 512 template bytes across two 267-byte packets (256 payload + 9-byte header + 2-byte checksum). Hardware confirmation and robust parser design remain pending.
+- [x] Source-level review indicates LOAD/UPLOAD do not write persistent sensor flash; confirm by hardware state checks after export.
 - [ ] Determine whether the library buffers the full template or requires bounded/custom transfer logic.
 - [ ] Propose a USB transfer protocol compatible with active-session requirements and JSON Lines.
 - [ ] Define host reassembly and SHA-256 verification.
@@ -38,3 +38,6 @@ Create `AUDIT-REPORT.md` containing:
 6. Conclusion: feasible, feasible with custom implementation, or blocked.
 
 P8.1 is complete only when source-level findings are clearly separated from hardware-confirmed behavior.
+
+
+See [AUDIT-REPORT.md](./AUDIT-REPORT.md) for source evidence, limitations, proposed P8.2 behavior, and outstanding hardware checks. The official example is evidence for the transfer layout, not production-ready parser code.
