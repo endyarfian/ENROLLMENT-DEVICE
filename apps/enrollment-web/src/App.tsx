@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EnrollmentSerialClient, type DeviceIdentity, type ProtocolEvent } from "./lib/protocol";
 import { exportStoredTemplate, type VerifiedTemplate } from "./lib/templateExport";
+import { createEnrollment, encodeTemplateBase64, type CreateEnrollmentResult } from "./lib/api";
 
 type SlotState = { slot: number; occupied: boolean };
 type LogEntry = { id: number; time: string; message: string };
@@ -21,6 +22,7 @@ export default function App() {
   const [operatorName, setOperatorName] = useState("");
   const [simValidUntil, setSimValidUntil] = useState("");
   const [verified, setVerified] = useState<Omit<VerifiedTemplate, "bytes"> | null>(null);
+  const [savedEnrollment, setSavedEnrollment] = useState<CreateEnrollmentResult | null>(null);
   const [notice, setNotice] = useState("Hubungkan Enrollment Device melalui USB untuk memulai.");
   const [noticeKind, setNoticeKind] = useState<"info" | "success" | "error">("info");
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -38,6 +40,7 @@ export default function App() {
     if (templateRef.current) templateRef.current.bytes.fill(0);
     templateRef.current = null;
     setVerified(null);
+    setSavedEnrollment(null);
   }, []);
 
   const onDeviceEvent = useCallback((event: ProtocolEvent) => {
@@ -156,6 +159,7 @@ export default function App() {
     try {
       const result = await exportStoredTemplate(client, slot);
       templateRef.current = result;
+      setSavedEnrollment(null);
       setVerified({
         metadata: result.metadata,
         crc32Hex: result.crc32Hex,
@@ -170,6 +174,56 @@ export default function App() {
       appendLog("EXPORT FAILED · " + (error instanceof Error ? error.message : "unknown"));
       clearTemplate();
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveEnrollment = async () => {
+    const template = templateRef.current;
+    const slot = Number(selectedSlot);
+    if (!template || !verified || busy) return;
+    if (!operatorName.trim() || !simValidUntil) {
+      setNotice("Isi nama operator dan tanggal berlaku SIM sebelum menyimpan.");
+      setNoticeKind("error");
+      return;
+    }
+
+    setBusy(true);
+    setNotice("Memverifikasi ulang dan menyimpan template ke database...");
+    setNoticeKind("info");
+    let templateBase64: string | null = null;
+    try {
+      templateBase64 = encodeTemplateBase64(template.bytes);
+      const result = await createEnrollment({
+        operator: {
+          name: operatorName.trim(),
+          sim_valid_until: simValidUntil
+        },
+        source: {
+          device_id: device?.device_id ?? null,
+          slot
+        },
+        template: {
+          encoding: "base64",
+          format: template.metadata.template_format,
+          length: template.bytes.length,
+          crc32: template.crc32Hex,
+          sha256: template.sha256Hex,
+          data: templateBase64
+        }
+      });
+      template.bytes.fill(0);
+      templateRef.current = null;
+      setSavedEnrollment(result);
+      setNotice("Penyimpanan database berhasil · Operator ID " + result.operator.id + " · Template ID " + result.template.id);
+      setNoticeKind("success");
+      appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · template " + result.template.id + " · slot " + slot);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal menyimpan enrollment ke database.");
+      setNoticeKind("error");
+      appendLog("DATABASE SAVE FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      templateBase64 = null;
       setBusy(false);
     }
   };
@@ -218,7 +272,7 @@ export default function App() {
 
       <section className="page-heading">
         <div>
-          <div className="eyebrow">ENROLLMENT DEVICE · P8.4</div>
+          <div className="eyebrow">ENROLLMENT DEVICE · P8.5</div>
           <h1>Biometric enrollment</h1>
           <p>Hubungkan perangkat, periksa template, lalu validasi ekspor fingerprint R503.</p>
         </div>
@@ -330,7 +384,14 @@ export default function App() {
               <div className="verification-title"><span className="check-icon">✓</span> Integrity verified</div>
               <div className="hash-row"><span>CRC32</span><code>{verified.crc32Hex}</code></div>
               <div className="hash-row"><span>SHA-256</span><code>{verified.sha256Hex}</code></div>
-              <button className="button danger-outline" onClick={clearBiometric}>Clear biometric buffer</button>
+              {savedEnrollment ? (
+                <div className="metadata-note">Tersimpan di database · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
+              ) : (
+                <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy || !templateRef.current}>
+                  {busy ? "Saving..." : "Save enrollment to database"}
+                </button>
+              )}
+              <button className="button danger-outline" onClick={clearBiometric} disabled={busy}>Clear biometric buffer</button>
             </div>
           )}
         </section>
@@ -343,7 +404,7 @@ export default function App() {
             </div>
             <span className="optional-tag">LOCAL FORM</span>
           </div>
-          <p className="panel-description">Metadata ini hanya disimpan sementara di tampilan aplikasi. Belum dikirim ke server pada milestone P8.4.</p>
+          <p className="panel-description">Metadata operator dikirim ke backend lokal ketika kamu menekan Save enrollment setelah template berhasil diverifikasi.</p>
           <div className="form-grid">
             <label className="full-field">
               <span>Operator name</span>
@@ -354,7 +415,7 @@ export default function App() {
               <input type="date" value={simValidUntil} onChange={(event) => setSimValidUntil(event.target.value)} />
             </label>
           </div>
-          <div className="metadata-note">Data operator belum dipersistenkan. Integrasi API dilakukan pada P8.5.</div>
+          <div className="metadata-note">Data hanya disimpan setelah template berhasil diekspor dan tombol Save enrollment ditekan.</div>
         </section>
       </div>
 
@@ -378,7 +439,7 @@ export default function App() {
 
       <footer className="footer">
         <span>A.T.O.M. · Access Tracking and Operational Monitoring</span>
-        <span>P8.4 DEVELOPMENT BUILD · PROTOCOL 1.0</span>
+        <span>P8.5 DEVELOPMENT BUILD · PROTOCOL 1.0</span>
       </footer>
     </main>
   );
