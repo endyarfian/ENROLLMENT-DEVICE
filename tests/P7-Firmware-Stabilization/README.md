@@ -14,27 +14,53 @@ The P7 firmware entry point is `src/firmware-stabilization/p7_main.cpp`. P6 prot
 
 | Phase | Scope | Status |
 |---|---|---|
-| P7.1 | Source & module architecture audit | Static audit complete with findings; remediation and hardware verification remain |
-| P7.2 | USB CDC & protocol session security | USB session teardown corrected to use HWCDC::isPlugged() host-presence detection; rebuild and hardware verification pending |
-| P7.3 | Enrollment state & recovery audit | Static audit complete; one HIGH finding corrected; P6/P7 builds pass; hardware verification pending |
-| P7.4 | R503, OLED & error recovery audit | R503 bounded recovery and LED diagnostics implemented; OLED boot-only limitation documented; user-supplied P6/P7 builds PASS; hardware verification pending |
-| P7.5 | Production configuration & device identity | Static audit complete; pinned dependency configuration verified by successful P6/P7 builds; production identity/version decisions remain open |
-| P7.6 | Release build verification | P6 and P7 builds PASS on 2026-12-14 for the previous source revision; rerun both after the USB session correction |
-| P7.7 | Hardware regression test | Initial P7 upload succeeded; HELLO passed but immediate PING returned SESSION_REQUIRED; corrected source awaits rebuild and authorized re-upload |
+| P7.1 | Source & module architecture audit | Static audit complete; findings and remediation documented |
+| P7.2 | USB CDC & protocol session security | 1,000 ms USB host-absence debounce implemented; session stability and reconnect hardware tests PASS in P7.7 |
+| P7.3 | Enrollment state & recovery audit | Static audit complete; HIGH finding corrected; P6/P7 builds PASS; hardware fault-injection remains unverified |
+| P7.4 | R503, OLED & error recovery audit | Bounded R503 recovery and non-fatal LED diagnostics implemented; build PASS; OLED runtime health monitoring is not claimed |
+| P7.5 | Production configuration & device identity | Static audit complete; production device identity/provisioning and release-version policy remain OPEN |
+| P7.6 | Release build verification | P6 and P7 builds PASS after the USB debounce correction on 2026-12-14 |
+| P7.7 | Hardware regression test | PASS for executed scope: handshake, protocol commands, ~9-minute idle session, USB reconnect, status and template integrity |
 
-## Previous build evidence — 2026-12-14
+## P7.6 build evidence — 2026-12-14
+
+After pulling commit `70d7cb1bc037cd75195897d999a836d4a1917dd2` (USB absence debounce correction), the user ran:
 
 | Metric | P6 | P7 |
 |---|---:|---:|
 | PlatformIO platform | espressif32 9.0.0 | espressif32 9.0.0 |
 | Arduino framework | 4.0.0 | 4.0.0 |
-| Libraries | GFX 2.0.1; SSD1306 2.5.18; BusIO 1.17.4; Fingerprint 2.1.4; ArduinoJson 7.4.3 | Same pinned versions |
-| RAM | 15,884 B (4.8%) | 15,884 B (4.8%) |
-| Flash | 389,595 B (29.7%) | 390,419 B (29.8%) |
-| Duration | 70.224 s | 72.977 s |
+| RAM | 15,884 B (4.8%) | 15,892 B (4.8%) |
+| Flash | 389,595 B (29.7%) | 390,479 B (29.8%) |
+| Duration | 3.462 s | 9.749 s |
 | Result | SUCCESS | SUCCESS |
 
-P6 compiled from `src/protocol/`; P7 compiled from `src/firmware-stabilization/`. These results apply to the previous source revision only. The USB session correction has not yet been built or hardware-verified.
+P6 compiled from `src/protocol/`; P7 compiled from `src/firmware-stabilization/`. These are user-supplied local build results, not a claim of clean-machine reproducibility.
+
+## P7.7 hardware regression
+
+The corrected P7 firmware was uploaded to COM7 and passed the executed regression scope. Full details and timestamped evidence are recorded in [P7.7 Hardware Regression](P7.7-hardware-regression/README.md).
+
+The test confirmed:
+- HELLO/DEVICE_READY and PING.
+- GET_INFO, GET_STATUS, and GET_CAPABILITIES.
+- Session remained active through approximately 9 minutes of idle time.
+- USB device-loss detection, reconnect, new HELLO, and read-only commands.
+- Template count 2; slots 1 and 2 occupied; slot 3 empty; next available slot 3.
+- Firmware-reported OLED, R503, and R503 LED status were OK.
+
+No persistent fingerprint operation was performed. Slots 1 and 2 were preserved.
+
+## P7.5 release blockers
+
+The firmware remains a development build:
+- `firmware_version = 1.0.0-dev`.
+- `device_id = null`.
+- `protocol_version = 1.0`.
+- Production device identity/provisioning lifecycle has not been approved.
+- Production release-version policy has not been approved.
+
+Do not invent a production device ID, derive one from MAC without an approved policy, or change the firmware version to a production value until the provisioning and versioning decisions are explicitly made.
 
 ## Safety rules
 
