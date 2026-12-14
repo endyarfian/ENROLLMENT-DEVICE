@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** P8.2 firmware export, P8.3 HTML Host Test Client, and P8.4 React front-end core workflow passed for R503 slots 1 and 2 (1536 bytes each, CRC32 verified; React also calculates SHA-256). P8.5 local Node.js API/PostgreSQL persistence is next. P8.5 API/PostgreSQL and P8.6 end-to-end verification remain ahead.
+- **P8 — Data Communication:** P8.2 firmware export, P8.3 HTML Host Test Client, and P8.4 React front-end core workflow passed for R503 slots 1 and 2 (1536 bytes each, CRC32 verified; React also calculates SHA-256). P8.5 local Node.js API + XAMPP MySQL enrollment save is PASS for the exercised workflow. P8.6 database read-back and CRC32/SHA-256 integrity comparison remain pending.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
@@ -31,7 +31,7 @@ src/tests/P0-P5/                 Historical test firmware
 tests/P0-P5/                     Historical test plans
 tests/P6-protocol/               P6 protocol tests
 tests/P7-Firmware-Stabilization/ P7 audit and verification records
-tests/P8-Data-Communication/     P8 template export and local data communication
+tests/P8-Data-Communication/     P8.1–P8.6 test plans and validation reports
 tests/host-client/               Browser Web Serial Host Test Client
 apps/enrollment-web/             P8.4 React + Vite + TypeScript front-end
 docs/                            Hardware, development, status, test history
@@ -77,8 +77,8 @@ Latest post-export read-only sensor state: count **2**, slot 1 occupied, slot 2 
 ## Development boundaries
 
 - Enrollment Device works over local USB without backend registration.
-- React sends exported template data to a local API; React does not connect directly to PostgreSQL.
-- PostgreSQL in Laragon is the temporary development database.
+- React sends exported template data to a local Node.js API; React does not connect directly to MySQL/MariaDB.
+- MySQL/MariaDB from XAMPP is the local development database (`atomic_enrollment`).
 - Supabase production integration and Fleet Device distribution are later work, not part of P8.
 
 
