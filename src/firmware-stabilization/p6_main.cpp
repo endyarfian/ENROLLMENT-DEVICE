@@ -46,10 +46,12 @@ void emitError(const char *code, const String &requestLine = String()) {
   if (deserializeJson(request, requestLine) == DeserializationError::Ok &&
       request["id"].is<const char *>()) {
     const char *id = request["id"].as<const char *>();
-    response["id"] = (id != nullptr && strlen(id) > 0 &&
-                      strlen(id) <= AtomicProtocol::MAX_COMMAND_ID_LENGTH)
-                         ? id
-                         : nullptr;
+    if (id != nullptr && strlen(id) > 0 &&
+        strlen(id) <= AtomicProtocol::MAX_COMMAND_ID_LENGTH) {
+      response["id"] = id;
+    } else {
+      response["id"] = nullptr;
+    }
   } else {
     response["id"] = nullptr;
   }
