@@ -6,7 +6,7 @@ namespace {
 // Standard R503 BI-color Aura LED exposes discrete RED, BLUE, and PURPLE
 // selections; it does not accept independent red/blue intensity percentages.
 // Therefore the requested percentage curve is quantized to the nearest
-// available color. Repeated entries represent separate dwell steps.
+// available color. Repeated entries represent separate color steps.
 //
 // Logical target curve:
 // 100/0, 80/20, 60/40, 50/50, 40/60, 20/80, 0/100,
@@ -15,10 +15,16 @@ namespace {
 // BI-color approximation:
 // BLUE, BLUE, PURPLE, PURPLE, PURPLE, RED, RED,
 // RED, PURPLE, PURPLE, PURPLE, BLUE, then repeat.
-constexpr uint8_t IDLE_LED_SPEED = 100; // Previous idle breathing speed: 40.
+constexpr uint8_t IDLE_LED_SPEED = 200;
+constexpr uint8_t IDLE_BREATHING_COUNT = 2;
 constexpr uint8_t FEEDBACK_LED_SPEED = 40; // Preserve success/failure flash behavior.
 constexpr uint8_t LED_FLASH_COUNT = 2;
-constexpr uint32_t IDLE_COLOR_STEP_MS = 5000UL;
+
+// R503 documentation specifies a minimum 5-second breathing cycle.
+// Allow two complete cycles before issuing the next color command.
+constexpr uint32_t IDLE_BREATHING_CYCLE_MS = 5000UL;
+constexpr uint32_t IDLE_COLOR_STEP_MS =
+    IDLE_BREATHING_CYCLE_MS * IDLE_BREATHING_COUNT;
 constexpr uint32_t LED_FLASH_DURATION_MS = 10000UL;
 
 constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
@@ -65,14 +71,14 @@ void setIdleColor(Adafruit_Fingerprint &finger, uint32_t now,
   if (resetSequence) idleSequenceIndex = 0;
 
   setAura(finger, FINGERPRINT_LED_BREATHING, IDLE_LED_SPEED,
-          IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], 0);
+          IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], IDLE_BREATHING_COUNT);
   nextIdleColorAt = now + IDLE_COLOR_STEP_MS;
 }
 
 void advanceIdleColor(Adafruit_Fingerprint &finger, uint32_t now) {
   idleSequenceIndex = (idleSequenceIndex + 1U) % IDLE_SEQUENCE_LENGTH;
   setAura(finger, FINGERPRINT_LED_BREATHING, IDLE_LED_SPEED,
-          IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], 0);
+          IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], IDLE_BREATHING_COUNT);
   nextIdleColorAt = now + IDLE_COLOR_STEP_MS;
 }
 
