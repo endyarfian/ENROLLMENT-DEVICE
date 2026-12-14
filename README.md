@@ -7,9 +7,9 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 ## Current project status
 
 - **P6:** validated protocol baseline in `src/protocol/`.
-- **P7:** stabilization source in `src/firmware-stabilization/`; source audits and build verification are in progress.
+- **P7:** stabilization source in `src/firmware-stabilization/`; entry point is `p7_main.cpp`; USB session correction awaits rebuild and hardware verification.
 - **Firmware identity:** `1.0.0-dev`; device ID remains `null` pending an approved provisioning workflow.
-- **Production release:** not declared. P7.5 identity decisions, P7.6 release build, and P7.7 hardware regression remain.
+- **Production release:** not declared. P7.5 identity decisions remain open; P7.6 must be rerun after source correction and P7.7 hardware regression remains.
 - **PlatformIO default:** `p6`. A bare `pio run` selects the P6 baseline.
 
 ## Hardware baseline
@@ -26,7 +26,7 @@ See [hardware baseline](docs/hardware-baseline.md).
 ```text
 include/                         Shared hardware configuration
 src/protocol/                    P6 baseline firmware
-src/firmware-stabilization/      P7 stabilization firmware
+src/firmware-stabilization/      P7 stabilization firmware (entry: p7_main.cpp)
 src/tests/P0-P5/                 Historical stage-specific test firmware
 src/emoji/                       Bitmap assets
 tests/P0-P5/                     Historical test plans
@@ -56,7 +56,7 @@ pio run -e p7
 
 The ESP32 platform and library versions are pinned in `platformio.ini` to the versions resolved by the recent supplied P6/P7 build logs. Re-run both builds after pulling configuration changes.
 
-Do not upload without explicit authorization. Do not run persistent fingerprint operations during routine validation.
+Do not upload changed firmware without explicit authorization. Do not run persistent fingerprint operations during routine validation.
 
 ## Host Test Client
 
