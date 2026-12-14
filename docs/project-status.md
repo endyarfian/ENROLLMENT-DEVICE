@@ -127,3 +127,8 @@ User-reported `pio run -e p8` completed successfully: ESP32-C3 image created, 1 
 The diagnostic hardware log showed the first DATA packet with `packet_type=2` and `packet_length=130`. The earlier parser incorrectly required 258. R503 manual documentation states the packet payload size is configurable and 128 bytes by default; packet length is payload size + 2 checksum bytes. Thus 130 indicates 128 payload bytes. The Adafruit template-extractor example's two 256-byte payload packets applies to a different packet-size configuration.
 
 The P8 receiver was updated to accept bounded variable packet sizes, validate each packet's address/checksum, accumulate exactly 512 template bytes, and require an END_DATA packet. Source commit: `f353d3deb5f899d17c1ab489042064372f50735a`. This change is not yet build-verified or hardware-tested. No successful export is claimed.
+
+
+### P8.3 — configuration-aware template export update (15 December 2026)
+
+The export receiver now reads R503 parameters before transfer and uses the mapped `finger.packet_len` payload size (32/64/128/256 bytes) to calculate the expected number and framing of packets for a 512-byte template. It validates DATA/END_DATA order, exact packet payload size, per-packet checksum, and a sensor address learned from packet one and matched on subsequent packets. It does not change packet-size configuration. Host Test Client error logs now retain firmware diagnostic fields. Firmware commit `02453f30d77ea22fe1e083a37038c73f2d668327`; Host Test Client commit `5168d1a147c3784ecdd2005e3c38bfc359370e87`. Build/hardware tests pending; changed firmware upload requires explicit authorization. Preserve slots 1 and 2.
