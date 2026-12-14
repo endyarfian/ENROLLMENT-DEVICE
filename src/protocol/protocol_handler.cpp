@@ -53,6 +53,8 @@ void addCapabilities(JsonObject data) {
   features.add("json_lines");
   features.add("oled_status");
   features.add("r503_status");
+  features.add("event_protocol");
+  features.add("finger_presence_events");
 
   data["fingerprint_template_read"] = false;
   data["fingerprint_template_write"] = false;
