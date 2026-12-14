@@ -481,3 +481,77 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
   - Host Test Client reassembles four chunks, validates metadata/length/CRC32, redacts chunk Base64 in logs, and zeroes its assembled buffer after validation.
 - Relevant source commits: `8a209414` (1536-byte/chunked implementation), `d0240ff0` (capabilities), `ac0be953` (host chunk reassembly), `cb666622` (packet bound), `65b8a90a` and `735585a4` (cache cleanup on USB session loss), `dd884417` (clear cache before new export), `40ea932a` and `23d413ef` (host buffer/metadata cleanup). Docs corrected in `1a2cabfa`, `530d5c38`, `3131c9dd`, and `2e2e7321`.
 - Latest source is committed, but user has not yet pulled, built, or uploaded this revision. Do not claim compile or hardware pass. Next: user runs `git pull --ff-only origin main` and `pio run -e p8`; inspect build output. If build succeeds, obtain explicit upload authorization. First hardware export test slot 1 only, then verify count=2, slots1/2 occupied, slot3 empty. No ENROLL_COMMIT/store/delete/empty operations.
+
+## 12H. P8.2 hardware export and P8.3 host-transfer validation — 15 December 2026
+
+**This addendum is the latest authoritative P8 status and supersedes earlier statements in 12A–12G and the original P8 next-action notes wherever they say the revised 1536-byte implementation is still awaiting hardware verification.** Earlier 512-byte parser results remain historical and superseded.
+
+### P8.1 — R503 export feasibility: PASS for the tested hardware path
+
+- The GROW R503/R503-M22 User Manual v1.4 distinguishes a 512-byte characteristic value from a 1536-byte fingerprint template.
+- Read-only sensor sequence: `loadModel(slot)` followed by `getModel()` / UpChar. Packet size is read from sensor parameters; the tested device used 128-byte payloads.
+- Hardware subsequently demonstrated successful reception and export of the complete 1536-byte template for both occupied slots.
+- The earlier assumption that 512 bytes was the full template was incorrect and is superseded.
+
+### P8.2 — Firmware Template Export: HARDWARE PASS for slots 1 and 2
+
+The revised P8 firmware was exercised on the ESP32-C3 over COM7 at 115200 baud. User-supplied logs confirm:
+- HELLO/DEVICE_READY, PING, GET_INFO, GET_STATUS and GET_CAPABILITIES passed.
+- `EXPORT_TEMPLATE {slot}` returned metadata for slot 1 and slot 2 with `template_length=1536`, `sensor_packet_payload_size=128`, `sensor_packet_count=12`, `chunk_size=384`, `chunk_count=4`, `template_format=r503-template-1536-byte-v1`, `encoding=base64-per-chunk`, and `read_only=true`.
+- Both exports were served as four 384-byte chunks through `READ_TEMPLATE_CHUNK`, with offsets 0, 384, 768 and 1152.
+- Both transfers ended successfully using `END_TEMPLATE_EXPORT`, returning `released=true`.
+- The firmware path is read-only. No enrollment commit, template write, overwrite, or delete was invoked.
+
+CRC32 values reported by firmware metadata and independently checked by the Host Test Client:
+- Slot 1: decimal 4260366084 = `0xFDF00704`.
+- Slot 2: decimal 1449045656 = `0x565EAE98`.
+
+The logs prove the device produced 1536-byte template exports and all four chunks for each slot. The separate PlatformIO build output for this exact final revision was not included in the supplied log; record hardware execution as confirmed, but do not invent a separate build-report result.
+
+### P8.3 — Host Web Serial transfer harness: PASS
+
+The current `tests/host-client/index.html` test harness successfully:
+- Performed Web Serial connection and HELLO handshake.
+- Validated export metadata.
+- Requested all four chunks for each slot.
+- Strictly decoded Base64 and reassembled exactly 1536 bytes per template.
+- Verified CRC32 against the firmware metadata:
+  - Slot 1: `0xFDF00704` — PASS.
+  - Slot 2: `0x565EAE98` — PASS.
+- Redacted Base64 biometric chunks from serial logs and zeroed the assembled browser buffer after validation.
+- Released each firmware transfer cache successfully.
+
+Important scope distinction: this is a successful **plain HTML/JavaScript Web Serial host-test harness**, not proof that the planned production React + Vite + TypeScript application has been implemented. The React application remains a separate task.
+
+### Post-export fingerprint database integrity: PASS for checked fields
+
+After both exports, user supplied read-only checks confirmed:
+- `GET_TEMPLATE_COUNT`: 2.
+- Slot 1: occupied.
+- Slot 2: occupied.
+- Slot 3: empty.
+- `GET_CAPABILITIES` still reports fingerprint template read=true, write=false, delete=false.
+
+The logs do not show a post-export `GET_NEXT_AVAILABLE_SLOT`; the pre-export result was slot 3. Do not claim that this particular query was repeated after export. No evidence indicates any persistent sensor database mutation.
+
+### Detailed P8 work breakdown and current status
+
+| Stage | Scope | Status |
+|---|---|---|
+| P8.1 | R503 template export feasibility, manual/library audit and read-only hardware path | PASS |
+| P8.2 | ESP32-C3 firmware export, 1536-byte receive, bounded cache and chunked USB protocol | HARDWARE PASS for slots 1 and 2 |
+| P8.3 | Host Web Serial harness, four-chunk reassembly and CRC32 validation | PASS for slots 1 and 2 |
+| P8.4 | Production React + Vite + TypeScript front-end and operator metadata workflow | NOT STARTED / NOT VERIFIED |
+| P8.5 | Local Node.js + TypeScript API and PostgreSQL BYTEA persistence/audit | NOT STARTED |
+| P8.6 | Full React → API → PostgreSQL → retrieval and SHA-256 verification | NOT STARTED |
+
+The earlier P8 plan grouped React as P8.3, API/database as P8.4 and E2E as P8.5. For execution tracking, P8.3 is now explicitly split: the existing plain Web Serial harness is the completed host-transfer proof; the production React front-end is tracked as P8.4, local API/PostgreSQL as P8.5, and full E2E as P8.6. This numbering clarification does not imply that React or backend work has been completed.
+
+### Current safe baseline and next step
+
+- R503 count remains 2 after exports; slots 1 and 2 are occupied; slot 3 is empty.
+- Preserve slots 1 and 2. No `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()` during remaining P8 work unless the user explicitly authorizes a separate enrollment test.
+- No raw biometric payload was included in the supplied logs.
+- Firmware export milestone P8.2 and host transfer harness milestone P8.3 are complete for the tested hardware/slots.
+- Next development stage: implement the actual React + Vite + TypeScript front-end (P8.4), then local API/PostgreSQL (P8.5), followed by full persistence/retrieval integrity test (P8.6).
+- Keep `default_envs = p6`; do not change the PlatformIO default as part of P8.
