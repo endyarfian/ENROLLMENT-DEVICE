@@ -5,8 +5,8 @@ This directory contains repeatable hardware procedures, protocol test vectors, a
 ## Test organization
 
 - `P0/`–`P5/` — historical hardware test plans for the stage-specific firmware in `src/tests/P0/`–`src/tests/P5/`.
-- `protocol/` — P6 JSON Lines protocol procedures and request/response fixtures.
-- `protocol/P6.5-host-integration/` — browser Web Serial integration and connection-recovery matrix.
+- `P6-protocol/` — P6 JSON Lines protocol procedures and request/response fixtures.
+- `P6-protocol/P6.5-host-integration/` — browser Web Serial integration and connection-recovery matrix.
 - `host-client/` — browser Web Serial Host Test Client.
 
 Firmware implementation remains under `src/`. Test documentation does not replace or relocate firmware source.

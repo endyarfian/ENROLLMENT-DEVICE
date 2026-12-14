@@ -30,7 +30,7 @@ src/protocol/            Active P6 protocol firmware
 src/tests/P0-P5/         Historical, stage-specific test firmware
 src/emoji/               Bitmap assets in header files; retained for future UI work
 tests/P0-P5/             P0-P5 test plans
-tests/protocol/          P6 protocol test vectors and procedures
+tests/P6-protocol/          P6 protocol test vectors and procedures
 tests/host-client/       Browser Web Serial Host Test Client
 docs/                   Hardware, development, status, and test documentation
 memory.md               Extended project handoff notes
