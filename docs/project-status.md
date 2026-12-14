@@ -57,7 +57,7 @@ P7 is stabilization of the P6 firmware, not a feature-development release. See [
 
 ## P8 — Data Communication
 
-**Status:** Defined; no P8 firmware, Front-End, API, or database implementation has been performed.
+**Status:** P8 firmware has been built and uploaded with explicit user authorization. Initial hardware run: USB/protocol and template-slot inspection PASS; both template exports failed with `TEMPLATE_TRANSFER_INVALID`. A diagnostic parser revision is committed; rebuild and re-test pending.
 
 ### Agreed objective
 
