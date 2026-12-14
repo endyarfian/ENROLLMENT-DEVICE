@@ -20,6 +20,8 @@ struct DeviceStatus {
   bool templateSlotKnown;
   uint16_t templateSlot;
   bool templateSlotOccupied;
+  bool nextAvailableSlotKnown;
+  uint16_t nextAvailableSlot;
 };
 
 } // namespace AtomicProtocol
