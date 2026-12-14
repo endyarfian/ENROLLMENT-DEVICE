@@ -106,7 +106,7 @@ The SQL metadata-only query has not yet been supplied for review. Confirm:
 
 Never select, screenshot, export or paste `template_data`. Do not paste Base64 or raw biometric bytes.
 
-See [P8 test index](../tests/P8-Data-Communication/README.md) and [P8.6 verification procedure](../tests/P8-Data-Communication/P8.6-end-to-end-persistence/README.md).
+See [P8 test index](../tests/P8-Data-Communication/README.md), [P8 release verification report](../tests/P8-Data-Communication/P8-release-verification.md), and [P8.6 verification procedure](../tests/P8-Data-Communication/P8.6-end-to-end-persistence/README.md).
 
 ## Responsibility boundary
 
