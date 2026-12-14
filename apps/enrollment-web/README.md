@@ -1,6 +1,6 @@
 # A.T.O.M. Enrollment Web — P8.4
 
-React + Vite + TypeScript front-end for the ESP32-C3 Enrollment Device.
+React + Vite + TypeScript front-end for the ESP32-C3 Enrollment Device. P8.4 core browser-to-device export workflow is validated for R503 slots 1 and 2.
 
 ## Requirements
 
