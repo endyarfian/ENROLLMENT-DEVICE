@@ -36,6 +36,15 @@ void DeviceEventManager::serviceHandshakeEvents(const DeviceStatus &status) {
   }
 }
 
+void DeviceEventManager::resetSessionEvents() {
+  // Discard only session-scoped fingerprint transitions. Preserve the
+  // one-time boot readiness/warning event flags.
+  fingerEventPending = false;
+  pendingFingerPresent = false;
+  previousFingerStateKnown = false;
+  previousFingerPresent = false;
+}
+
 void DeviceEventManager::updateFingerPresence(bool present, bool stateKnown,
                                              bool sessionActive,
                                              bool eventsEnabled) {
