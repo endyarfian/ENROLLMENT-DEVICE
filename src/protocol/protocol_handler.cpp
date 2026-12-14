@@ -53,6 +53,7 @@ void addCapabilities(JsonObject data) {
   commands.add("ENROLL_CANCEL");
   commands.add("ENROLL_CAPTURE_FIRST");
   commands.add("ENROLL_CAPTURE_SECOND");
+  commands.add("ENROLL_COMMIT");
 
   JsonArray features = data["features"].to<JsonArray>();
   features.add("usb_cdc");
@@ -67,6 +68,7 @@ void addCapabilities(JsonObject data) {
   features.add("enrollment_preparation");
   features.add("fingerprint_image_capture");
   features.add("fingerprint_image_conversion");
+  features.add("fingerprint_template_enrollment");
 
   data["fingerprint_template_read"] = false;
   data["fingerprint_template_write"] = false;
@@ -76,6 +78,7 @@ void addCapabilities(JsonObject data) {
   data["enrollment_preparation"] = true;
   data["fingerprint_image_capture"] = true;
   data["fingerprint_image_conversion"] = true;
+  data["fingerprint_template_enrollment"] = true;
 }
 
 } // namespace
