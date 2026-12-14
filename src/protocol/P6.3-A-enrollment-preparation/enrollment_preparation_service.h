@@ -13,5 +13,6 @@ bool handleEnrollmentPreparation(const String &line, String &responseLine,
                                  const DeviceStatus &status,
                                  bool protocolSessionActive);
 void resetEnrollmentPreparation();
+bool getPreparedEnrollmentSlot(uint16_t &slot);
 
 } // namespace AtomicProtocol
