@@ -10,7 +10,6 @@ constexpr uint8_t READ_INDEX_TABLE = 0x1F;
 constexpr uint16_t INDEX_PAGE_SIZE = 256;
 constexpr uint8_t INDEX_BYTES_PER_PAGE = 32;
 constexpr uint8_t INDEX_ACK_LENGTH = 35;
-constexpr uint16_t MAX_INDEX_SLOT = 1023;
 
 bool prepared = false;
 uint16_t preparedSlot = 0;
@@ -61,13 +60,13 @@ bool readPage(Adafruit_Fingerprint &finger, uint8_t page,
 bool findFirstEmptySlot(Adafruit_Fingerprint &finger, uint16_t &slot) {
   if (finger.getParameters() != FINGERPRINT_OK) return false;
   const uint16_t capacity = finger.capacity;
-  if (capacity <= 1) {
+  if (capacity == 0) {
     slot = 0;
     return true;
   }
 
   uint16_t maxSlot = capacity;
-  if (maxSlot > MAX_INDEX_SLOT) maxSlot = MAX_INDEX_SLOT;
+  if (maxSlot > MAX_PROTOCOL_SLOT) maxSlot = MAX_PROTOCOL_SLOT;
 
   uint8_t cachedPage = 0xFF;
   uint8_t bitmap[INDEX_BYTES_PER_PAGE] = {};
