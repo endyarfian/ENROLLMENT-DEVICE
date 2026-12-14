@@ -9,8 +9,9 @@ Stabilize the host session lifecycle over USB CDC. The authorization model is Op
 - `SessionManager::deactivate()` sets the active flag to false.
 - The P7 entry point is `src/firmware-stabilization/p7_main.cpp`.
 - Session teardown no longer polls `if (Serial)` on every loop iteration. On ESP32-C3 USB Serial/JTAG, the boolean connection state may transiently report false while the Web Serial host is still exchanging protocol traffic; the previous polling implementation could deactivate a valid session immediately after HELLO.
-- P7 now checks `HWCDC::isPlugged()` for USB Serial/JTAG host presence. This is distinct from `if (Serial)`: `HWCDC::operator bool()` checks CDC connection/activity state, while `HWCDC::isPlugged()` checks whether the USB host is physically present. The old operator-bool polling caused the observed HELLO-then-PING `SESSION_REQUIRED` failure.
-- When the physical USB host is absent and a session is active, the main loop deactivates the session, clears volatile enrollment preparation/capture state, and resets session-scoped finger events.
+- P7 checks `HWCDC::isPlugged()` for the USB Serial/JTAG host-presence signal. This is distinct from `if (Serial)`: `HWCDC::operator bool()` uses CDC connection/activity state, while `isPlugged()` uses the USB Serial/JTAG SOF-based host-presence check.
+- The SOF-based presence result can briefly flap. P7 therefore requires 1,000 ms of continuous absence before deactivating an active session. A single transient false sample no longer ends the session.
+- After the 1,000 ms absence debounce expires, P7 deactivates the session, clears volatile enrollment preparation/capture state, and resets session-scoped finger events.
 - The physical-detach handler does not issue any R503 template command.
 
 **Important transport limitation:** this authorization model follows physical USB host presence. Closing a Web Serial port in the browser while leaving the USB cable connected does not necessarily remove the USB host and therefore does not necessarily end the firmware session. If graceful browser-port-close teardown is required, add an explicit protocol GOODBYE command to the host client or design a separate session lease. Do not claim browser-port-close teardown is verified by this change.
@@ -56,4 +57,4 @@ The first P7 upload succeeded on COM7. HELLO returned status ok and DEVICE_READY
 
 ## Status
 
-**Source correction committed; build and hardware verification pending.**
+**USB absence debounce implemented (1,000 ms); build and hardware verification pending.**
