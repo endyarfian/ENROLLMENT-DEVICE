@@ -1,7 +1,7 @@
-// P6.1-C - A.T.O.M. Enrollment Protocol event support
+// P6.2-A - Read-only fingerprint template inventory command.
 // Transport: USB CDC, UTF-8 JSON Lines, LF delimiter.
-// Events are emitted only after HELLO completes.
-// Finger events are edge-triggered; no fingerprint templates are accessed.
+// P6.1 event behavior is retained. Only the template count is queried;
+// no template content is read, written, loaded, searched, or deleted.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -193,7 +193,7 @@ void initializeHardware() {
     oled.setTextSize(1);
     oled.setCursor(0, 0);
     oled.println("A.T.O.M. Enrollment");
-    oled.println("Protocol P6.1-C");
+    oled.println("Protocol P6.2-A");
     oled.println(deviceStatus.sensorReady ? "R503: READY" : "R503: ERROR");
     oled.display();
   }
