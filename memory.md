@@ -435,3 +435,16 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 - Output: `Successfully created ESP32-C3 image`; environment p8 SUCCESS; 1 succeeded; duration 92.69 seconds.
 - Treat as user-reported successful compile/image generation only. It does not prove firmware upload or actual R503 template export. Hardware verification is still pending.
 - Next gate: request explicit authorization before uploading P8 to the ESP32-C3; then perform read-only export validation while preserving fingerprint slots 1 and 2.
+
+
+## 12D. P8 first hardware export result and P8.3 diagnostics — 15 December 2026
+
+- User-reported P8 hardware test on COM7: USB connection, HELLO/DEVICE_READY, PING, GET_INFO, GET_STATUS, GET_CAPABILITIES all passed.
+- Read-only integrity before export: template_count=2; slot1 occupied; slot2 occupied; slot3 empty.
+- `EXPORT_TEMPLATE` for slot1 and slot2 both returned `TEMPLATE_TRANSFER_INVALID`. Follow-up integrity check remained count=2, slots1/2 occupied. No evidence of template database mutation.
+- Compared P8 receiver against pinned Adafruit Fingerprint library 2.1.4 source and official `show_fingerprint_templates` example. Library's example documents 534 raw UART bytes and 512 payload bytes in two 267-byte packets. Source sequence is `loadModel(slot)` then `getModel()`; this is read-only with respect to persistent template DB.
+- Updated `src/data-communication/template_export_service.cpp` for P8.3 diagnostics. Failure responses now include `failure_stage`, `packet_index`, `packet_type`, `packet_length`, `header_bytes_scanned`, `body_bytes_received`, and checksum values when available. Parser searches for EF01 within a bounded 64-byte noise window. Raw biometric payload is never logged or returned on failure.
+- Diagnostic failure classifications: HEADER_TIMEOUT, PACKET_LENGTH, PACKET_TYPE, ADDRESS_MISMATCH, BODY_TIMEOUT, CHECKSUM_MISMATCH. These are possible classifications only; actual failure cause awaits hardware result.
+- Commit for diagnostic firmware source: 439fa2608b21649113574fdadf2967e372f88acf.
+- Docs updated in P8 README and docs/project-status. P8 diagnostic source is not yet build-verified or hardware-tested. Need user to pull and run `pio run -e p8`; inspect build before asking for upload authorization. Existing upload authorization was for previous P8 image; do not assume it automatically authorizes uploading this changed diagnostic image.
+- Preserve slots 1 and 2. No persistent fingerprint operations; `ENROLL_COMMIT`, `storeModel`, delete, and empty commands remain prohibited during diagnostics.
