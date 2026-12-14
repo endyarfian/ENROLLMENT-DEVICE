@@ -116,3 +116,10 @@ Do not upload yet. First inspect the build output and correct any compile issues
 - Duration: 92.69 seconds.
 - This confirms the isolated P8 environment compiles and produces an ESP32-C3 firmware image.
 - This is build evidence only. No P8 firmware upload or R503 template-export hardware test is confirmed by this result. P8.1 hardware verification and P8.2 hardware verification remain pending.
+
+
+### P8.3 packet-size diagnosis update
+
+The first diagnostic run showed `packet_type=2` and `packet_length=130` for the first R503 DATA packet. This is consistent with a 128-byte payload plus 2 checksum bytes. The R503 manual states 128-byte packet payload is the default and packet length is N+2; the Adafruit extractor example uses 256-byte payload packets and therefore does not describe this device's current packet configuration.
+
+The parser now reads bounded variable packet sizes, validates address/checksum per packet, accumulates exactly 512 bytes, and requires the final END_DATA packet. Commit `f353d3deb5f899d17c1ab489042064372f50735a`. Build/hardware verification is pending. Export remains unproven until the actual template bytes pass host-side validation.
