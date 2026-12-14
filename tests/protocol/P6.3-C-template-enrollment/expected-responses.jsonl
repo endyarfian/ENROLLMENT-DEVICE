@@ -1,0 +1,9 @@
+{"type":"response","protocol":"1.0","id":"p63c-hello-001","status":"ok","data":{"device_type":"ATOMIC_ENROLLMENT_DEVICE","device_id":null,"firmware_version":"1.0.0-dev","protocol_version":"1.0","hardware":"ESP32-C3","state":"ready"}}
+{"type":"event","protocol":"1.0","event":"DEVICE_READY","data":{}}
+{"type":"response","protocol":"1.0","id":"p63c-prepare-001","status":"ok","data":{"prepared":true,"slot":2,"persistent":false}}
+{"type":"response","protocol":"1.0","id":"p63c-first-001","status":"ok","data":{"captured":true,"step":"first","buffer":1,"prepared_slot":2,"persistent":false}}
+{"type":"response","protocol":"1.0","id":"p63c-second-001","status":"ok","data":{"captured":true,"step":"second","buffer":2,"prepared_slot":2,"persistent":false}}
+{"type":"response","protocol":"1.0","id":"p63c-commit-001","status":"ok","data":{"stored":true,"slot":2,"persistent":true}}
+{"type":"response","protocol":"1.0","id":"p63c-slot1-001","status":"ok","data":{"slot":1,"occupied":true}}
+{"type":"response","protocol":"1.0","id":"p63c-slot2-001","status":"ok","data":{"slot":2,"occupied":true}}
+{"type":"response","protocol":"1.0","id":"p63c-count-001","status":"ok","data":{"template_count":2}}
