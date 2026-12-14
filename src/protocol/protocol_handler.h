@@ -15,6 +15,8 @@ struct DeviceStatus {
   bool fingerPresent;
   bool fingerStateKnown;
   bool wakeupPinLow;
+  bool templateCountKnown;
+  uint16_t templateCount;
 };
 
 bool handleLine(const String &line, String &responseLine,
