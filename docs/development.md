@@ -83,3 +83,7 @@ git pull origin main
 3. Keep documentation/configuration changes separate from firmware behavior changes.
 4. Use focused commits with descriptive messages.
 5. After source/build-filter changes, build every affected environment before declaring the cleanup complete.
+
+## Source-layout audit note
+
+The repository also contains a root-level `src/main.cpp`. The current PlatformIO source filters for `p0`–`p6` select only their explicit subdirectories, so this root-level file is not selected by any current environment. It is retained for now as legacy diagnostic source; do not delete or relocate it until its history and intended archival role have been reviewed.
