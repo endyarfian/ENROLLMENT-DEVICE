@@ -737,3 +737,18 @@ React P8.5 integration committed:
 - P8.2 evidence: both slots exported as 1536 bytes, 12 sensor packets at 128-byte payload, four 384-byte chunks; CRC32 slot1 `0xFDF00704`, slot2 `0x565EAE98`; END released cache for both.
 - P8.3 evidence: host harness reassembled both 1536-byte templates and CRC32 passed; payload redacted.
 - P8.4 remains PASS for tested core React export workflow; not a cross-browser compatibility claim.
+
+
+## 20. P8.5 database persistence confirmation and P8.6 next gate (15 December 2026)
+
+- User confirmed that the React enrollment workflow successfully inserted an enrollment into the local XAMPP MySQL database after correcting the frontend/backend CORS origin mismatch.
+- The API backend was running at `http://127.0.0.1:3001`; backend default CORS origin had been `http://localhost:5173`, while the frontend used `http://127.0.0.1:5173`. Local `.env` was corrected to allow both origins:
+  `WEB_ORIGIN=http://127.0.0.1:5173,http://localhost:5173`.
+- P8.5 status: **USER-CONFIRMED PASS for the tested database insert**. The user had earlier confirmed API typecheck/build and `/health` database connectivity. Do not overstate this as retrieval/integrity PASS.
+- P8.2 status: **HARDWARE PASS** for R503 slots 1 and 2 (1536-byte export, bounded firmware cache, four 384-byte USB chunks).
+- P8.3 status: **PASS** for slots 1 and 2 (Host Web Serial four-chunk reassembly and CRC32).
+- P8.4 status: **PASS for tested React export/verification workflow**.
+- P8.6 remains pending: read back the saved template via `GET /api/v1/enrollments/:operator_id/template`, independently calculate byte length, CRC32 and SHA-256 in memory, and compare with the stored metadata and original React verification metadata. Never print Base64 or raw biometric bytes.
+- User explicitly reported that `tests/P8-Data-communication` did not exist. A documentation file has now been added at `tests/P8-Data-communication/P8.6-database-retrieval.md`; this establishes the folder in Git. Earlier P8.2/P8.3 test outcomes remain as recorded above; do not imply that prior test artifacts existed in that folder.
+- P8.6 read-back is API/database-only and must not interact with or mutate the R503 sensor.
+- Continue on `main`; preserve `default_envs = p6`; preserve fingerprint slots 1 and 2; no sensor writes/deletes; no firmware upload without fresh explicit approval.
