@@ -175,17 +175,38 @@ void pollUsbSerial() {
   processReceivedLine(line);
 }
 
-// HWCDC::isPlugged() checks the USB Serial/JTAG host-presence signal. This is
-// intentionally used instead of `if (Serial)`: HWCDC::operator bool() checks
-// CDC activity/connection state and can be false even while the USB host is
-// physically present. A physical USB detach ends the authorized session and
-// discards volatile state only. Closing a browser Web Serial port alone does
-// not necessarily detach the USB host and therefore does not end this session.
+// HWCDC::isPlugged() uses the USB Serial/JTAG SOF-based host-presence check.
+// Its result can briefly flap on an otherwise active connection. Require a
+// continuous absence interval before ending the authorized session; a single
+// transient false sample must not invalidate a working Web Serial session.
+// This detects physical host/bus absence, not necessarily a browser port close
+// while the USB host remains attached.
+constexpr uint32_t USB_DETACH_DEBOUNCE_MS = 1000;
+uint32_t usbAbsentSince = 0;
+bool usbAbsenceTiming = false;
+
 void handleUsbConnectionState() {
-  if (HWCDC::isPlugged()) return;
-  if (!session.isActive()) return;
+  if (!session.isActive()) {
+    usbAbsenceTiming = false;
+    return;
+  }
+
+  if (HWCDC::isPlugged()) {
+    usbAbsenceTiming = false;
+    return;
+  }
+
+  const uint32_t now = millis();
+  if (!usbAbsenceTiming) {
+    usbAbsentSince = now;
+    usbAbsenceTiming = true;
+    return;
+  }
+
+  if (now - usbAbsentSince < USB_DETACH_DEBOUNCE_MS) return;
 
   session.deactivate();
+  usbAbsenceTiming = false;
   AtomicProtocol::resetEnrollmentPreparation();
   AtomicProtocol::resetFingerprintCapture();
   events.resetSessionEvents();
