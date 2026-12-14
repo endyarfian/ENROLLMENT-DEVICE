@@ -138,6 +138,10 @@ void observeFingerprintPresence(bool known, bool present) {
   if (!present) fingerRemovalObserved = true;
 }
 
+bool isFingerprintCaptureComplete() {
+  return firstImageCaptured && secondImageCaptured;
+}
+
 void resetFingerprintCapture() {
   firstImageCaptured = false;
   secondImageCaptured = false;
