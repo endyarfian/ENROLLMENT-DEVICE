@@ -62,3 +62,12 @@ At initial USB connection, the ESP32-C3 ROM banner `ESP-ROM:esp32c3-api1-2021020
 - release build and regression test evidence.
 
 No P7 firmware changes, release build, or upload are recorded here.
+
+## Repository cleanup checkpoint
+
+- R1 repository structure audit: completed; existing source/test separation retained.
+- R2 README and hardware/development documentation: completed.
+- R3 project status and test history documentation: completed; legacy handoff notes preserved with a current-state addendum.
+- R4 source directory cleanup: reviewed, but no source files moved or deleted. Root-level `src/main.cpp` is excluded by all current PlatformIO source filters and is retained pending a deliberate legacy-source decision.
+- R5 repository hygiene/configuration: `.gitignore` added and PlatformIO default environment changed to `p6`; P0–P5 environments remain selectable.
+- R6 build verification: pending local PlatformIO output. No build or upload was run as part of these GitHub documentation/configuration commits.
