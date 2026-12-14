@@ -7,7 +7,6 @@ namespace AtomicProtocol {
 namespace {
 
 constexpr uint8_t READ_INDEX_TABLE = 0x1F;
-constexpr uint16_t MAX_INDEX_SLOT = 1023;
 constexpr uint16_t INDEX_PAGE_SIZE = 256;
 constexpr uint8_t INDEX_BYTES_PER_PAGE = 32;
 constexpr uint8_t INDEX_ACK_LENGTH = 35;
@@ -81,19 +80,17 @@ void refreshNextAvailableSlotForRequest(const String &line,
   status.nextAvailableSlot = 0;
   if (!status.sensorReady) return;
 
-  // Read sensor parameters instead of assuming the R503's advertised capacity.
+  // The R503 manual defines template indices as 0..N where N is the
+  // capacity parameter. This protocol reserves slot 0, so scan 1..capacity.
   if (finger.getParameters() != FINGERPRINT_OK) return;
-
-  // R503 capacity is the number of addressable records. Slot 0 is reserved by
-  // this protocol; therefore the highest candidate is capacity - 1.
   const uint16_t capacity = finger.capacity;
-  if (capacity <= 1) {
+  if (capacity == 0) {
     status.nextAvailableSlotKnown = true;
     return;
   }
 
-  uint16_t maxSlot = capacity - 1;
-  if (maxSlot > MAX_INDEX_SLOT) maxSlot = MAX_INDEX_SLOT;
+  uint16_t maxSlot = capacity;
+  if (maxSlot > MAX_PROTOCOL_SLOT) maxSlot = MAX_PROTOCOL_SLOT;
 
   uint8_t cachedPage = 0xFF;
   uint8_t bitmap[INDEX_BYTES_PER_PAGE] = {};
