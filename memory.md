@@ -764,3 +764,13 @@ React P8.5 integration committed:
 - Agreed next action is P8 release verification/documentation only: reconcile README, project status, P8 index, P8.6 report and this memory; preserve evidence boundaries.
 - P8 evidence status: P8.1 PASS; P8.2 HARDWARE PASS slots 1/2; P8.3 PASS slots 1/2; P8.4 PASS for tested core workflow; P8.5 USER-CONFIRMED PASS for exercised database save; P8.6 script PASS against API metadata, final SQL/audit/original-digest confirmation pending.
 - Keep `default_envs = p6`; preserve R503 slots 1 and 2; no sensor writes/deletes; no firmware upload without fresh explicit approval. Local API is unauthenticated and localhost-only; do not expose it to LAN/public.
+
+
+## 12N. P8 release verification documentation completed — 15 December 2026
+
+- Reconciled root `README.md`, `docs/project-status.md`, P8 test index, P8.6 report, React app README and this project memory with the latest user-supplied evidence.
+- Added `tests/P8-Data-Communication/P8-release-verification.md` documenting stage results, static source/configuration review, release disposition, and remaining evidence boundaries.
+- Static review confirmed `platformio.ini` still has `default_envs = p6`; API defaults to loopback; SQL statements are parameterized; template validation checks canonical Base64, exact 1536-byte length, CRC32 and SHA-256; template bytes are stored as `VARBINARY(1536)`; list/detail endpoints omit template bytes; the explicit P8.6 retrieval route returns Base64 only for controlled integrity testing.
+- Static review is not a fresh build/runtime/hardware test. The final integrated React production build is not independently evidenced in the supplied logs.
+- Operational caution: keep `API_HOST=127.0.0.1` and `DB_HOST=127.0.0.1`; do not expose unauthenticated API port 3001 or the Base64 template retrieval endpoint to LAN/public networks. JavaScript Base64 strings cannot be reliably zeroed.
+- P8.6 remains partial until the SQL metadata/audit result and original pre-save React digest comparison are confirmed. User scope remains hardware-to-database communication; no P9 lifecycle/business development.
