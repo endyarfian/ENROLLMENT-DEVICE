@@ -4,7 +4,7 @@
 
 ## 1. Project origin and scope
 
-- Repository: https://github.com/endyarfian/enrolment-device-1.0.0
+- Repository: https://github.com/endyarfian/ENROLLMENT-DEVICE
 - Main branch: `main`.
 - Project context began on **Saturday, 12 December 2026, approximately 19:20 WIB (07:20 PM)**. The user's opening request was: “oke kita update arsitektur nya kalo gitu dan merombak total prototype kemarin. karna ini firmware baru. kita buat repo baru di github dengan nama Fleet Device 2.0, Enrolment device 1.0, dan Fleet Management Dashboard 1.0.”
 - The user then supplied a schematic diagram identified in the discussion as **Fleet Device Rev 1.2**, four pages. The architecture was intentionally reworked rather than continuing the previous prototype firmware.
@@ -170,7 +170,7 @@ Before enrollment starts:
 
 ## 6. Repository and development workflow
 
-Repository: `endyarfian/enrolment-device-1.0.0`
+Repository: `endyarfian/ENROLLMENT-DEVICE`
 - Local Windows path: `D:\DIY PROJECT\A.T.O.M\Enrolment Device\enrolment-device-1.0.0`
 - Main branch: `main`.
 - PlatformIO config: `platformio.ini`.
@@ -367,3 +367,43 @@ Do not use ENROLL_COMMIT, deleteModel(), emptyDatabase(), or any database-clear 
 3. Review test-report template and test-plan consistency.
 4. Run local P6 build and historical environment build checks where needed.
 5. Only after verification, begin P7 source stabilization.
+
+
+## 12. P8 — Data Communication (decision recorded 14 December 2026)
+
+**Status:** Defined and documented; implementation has not started. Repository: https://github.com/endyarfian/ENROLLMENT-DEVICE. Branch: `main`.
+
+### User-approved objective
+Export a fingerprint template from the Enrollment Device's GROW R503, transfer it from ESP32-C3 to a React Front-End over USB, send it through a local backend API, store it in PostgreSQL running under Laragon, retrieve it, and verify byte integrity. End-to-end target: `R503 → ESP32-C3 export → USB CDC / JSON Lines → React (Vite + TypeScript) → local Node.js + TypeScript REST API → PostgreSQL (Laragon) → retrieve/checksum`.
+
+### Architecture decisions
+1. All Enrollment Device and planned Fleet Device biometric sensors use GROW R503.
+2. React Front-End controls enrollment/export and submits data to the backend.
+3. Firmware communicates over USB CDC; it does not connect directly to PostgreSQL, Supabase, or internet.
+4. React must not connect directly to PostgreSQL. Use a local Node.js + TypeScript REST API.
+5. Laragon PostgreSQL is the temporary development database.
+6. Local USB operation does not require backend registration. `device_id: null` is valid for HELLO/enrollment/export. Optional inventory registration is separate.
+7. Supabase production, Tauri, SQLite offline cache, Vercel, MQTT, Fleet Device import, whitelist assignment, and vehicle testing are outside P8.
+8. Fleet Device hardware is not available and is not a P8 dependency.
+
+### P8 breakdown
+- P8.1 — R503 Template Export Feasibility: inspect exact pinned Adafruit Fingerprint library and current firmware; establish actual read-only export API/sequence, byte length, framing, transfer limits, timeout, checksum, and hardware proof. No firmware change/upload in this audit.
+- P8.2 — Firmware Template Export: implement a dedicated read-only, session-protected, bounded transfer command only after P8.1 establishes feasibility.
+- P8.3 — React Front-End: Vite + React + TypeScript; Web Serial handshake, export, chunk reassembly, integrity validation, operator metadata.
+- P8.4 — Local API + PostgreSQL: Node.js + TypeScript API; store template bytes as PostgreSQL BYTEA with metadata and audit.
+- P8.5 — End-to-End Test: export → USB → React → API → PostgreSQL → retrieve → byte/length/SHA-256 verification.
+
+### Safety and baseline
+- Latest confirmed R503 state before P8: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3. Preserve slots 1 and 2.
+- P8.1 must be read-only. Do not execute `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()` during export feasibility.
+- Slot count/info is not template export. Export is proven only after actual template bytes are received and integrity-checked.
+- No changed firmware upload without explicit user authorization.
+- Treat template data as sensitive biometric data; do not expose raw bytes in normal list responses/browser logs. Production encryption, key management, authorization, retention, and audit policy must be designed before Supabase deployment.
+- Verify actual template format/length and library behavior; same sensor model alone does not prove byte-level compatibility.
+- P6 remains validated baseline; P7.7 passed for executed scope; `default_envs = p6`; firmware `1.0.0-dev`; `device_id: null`.
+
+### Documentation and next action
+- `tests/P8-Data-Communication/README.md`
+- `tests/P8-Data-Communication/P8.1-template-export-feasibility/README.md`
+- `docs/project-status.md`, root `README.md`, and this `memory.md` were updated.
+- Next: perform P8.1 source/library audit. Separate source evidence from hardware-confirmed behavior. Do not implement firmware until the export method and transfer framing are justified.
