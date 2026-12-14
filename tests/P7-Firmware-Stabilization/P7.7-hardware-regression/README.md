@@ -5,21 +5,60 @@ Run controlled regression checks on ESP32-C3 SuperMini, SSD1306 OLED, and R503 a
 
 ## Preconditions
 - P7.6 build verification completed.
-- User explicitly authorizes any firmware upload.
-- Existing R503 template state is documented before and after testing.
+- User explicitly authorizes the P7 firmware upload before any upload is attempted.
+- Confirm the target is the ESP32-C3 SuperMini on COM7.
+- Record a fresh read-only R503 template count and slot inspection before testing.
+- Latest known sensor snapshot from P6.5: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3. Re-read before testing rather than assuming this snapshot is still current.
 - Templates in slots 1 and 2 must remain intact.
+- No persistent enrollment, template overwrite, delete, or database-clear operation is part of this regression plan.
 
-## Checklist
-- [ ] Boot and USB CDC connection.
-- [ ] Automatic HELLO handshake and identity response.
-- [ ] PING, GET_INFO, GET_STATUS, GET_CAPABILITIES.
-- [ ] Read-only template count and slot checks.
-- [ ] Finger presence/removal events.
-- [ ] USB disconnect/reconnect and session lifecycle.
-- [ ] OLED and R503 readiness behavior.
-- [ ] Verify template count and slots 1–2 remain unchanged.
+## Test sequence
+
+### A. Boot and USB CDC
+- [ ] Upload P7 only after explicit authorization.
+- [ ] Observe boot and OLED startup.
+- [ ] Connect Host Test Client to COM7 at 115200 baud.
+- [ ] Confirm automatic HELLO and expected device type, hardware, protocol, and ready state.
+- [ ] Record whether the ROM boot banner appears before valid JSON; do not treat the banner itself as a protocol response.
+
+### B. Read-only protocol
+- [ ] PING.
+- [ ] GET_INFO.
+- [ ] GET_STATUS.
+- [ ] GET_CAPABILITIES.
+- [ ] GET_TEMPLATE_COUNT.
+- [ ] GET_TEMPLATE_INFO for slots 1, 2, and 3.
+- [ ] GET_NEXT_AVAILABLE_SLOT.
+- [ ] Confirm all read-only results are internally consistent.
+
+### C. Sensor and display behavior
+- [ ] Confirm R503 readiness is reported.
+- [ ] Confirm OLED boot/status display is visible.
+- [ ] Touch and remove a finger; confirm FINGER_DETECTED and FINGER_REMOVED events.
+- [ ] Observe R503 LED feedback and record any recovery/diagnostic messages.
+- [ ] Do not start an enrollment workflow.
+
+### D. USB session lifecycle
+- [ ] Disconnect USB host while firmware remains powered, if the hardware setup permits this safely.
+- [ ] Reconnect COM7 and confirm automatic HELLO.
+- [ ] Confirm a new authorized session is established and no stale finger event is replayed.
+- [ ] Confirm the client recovers without requiring an ESP32 reset, if supported by the observed hardware behavior.
+
+### E. Fingerprint integrity
+- [ ] Repeat GET_TEMPLATE_COUNT and GET_TEMPLATE_INFO for slots 1–3.
+- [ ] Confirm template count and slots 1 and 2 are unchanged from the pre-test snapshot.
+- [ ] Confirm no template write/commit/delete/clear command was issued.
+
+## Evidence to record
+- Upload authorization and upload result.
+- COM port and baud rate.
+- Full serial/host-client log, including boot banner and HELLO.
+- Read-only template state before and after.
+- OLED and R503 readiness observations.
+- USB disconnect/reconnect observations.
+- Any error/recovery messages and whether recovery succeeded.
 
 ## Result
-Status: NOT RUN.
+Status: NOT RUN — waiting for explicit authorization to upload P7 firmware.
 
-Do not run persistent enrollment, overwrite, delete, or database-clear commands as part of routine regression.
+A successful build does not prove hardware behavior. Do not run persistent enrollment, overwrite, delete, or database-clear commands as part of routine regression.
