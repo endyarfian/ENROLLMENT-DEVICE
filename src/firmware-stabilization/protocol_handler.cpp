@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <cstring>
+#include "P6.4-B-r503-led-feedback/r503_led_feedback_service.h"
 
 namespace AtomicProtocol {
 namespace {
@@ -60,6 +61,7 @@ void addCapabilities(JsonObject data) {
   features.add("json_lines");
   features.add("oled_status");
   features.add("r503_status");
+  features.add("r503_led_diagnostics");
   features.add("event_protocol");
   features.add("finger_presence_events");
   features.add("template_count_read");
@@ -138,6 +140,7 @@ bool handleLine(const String &line, String &responseLine,
   } else if (strcmp(command, "GET_STATUS") == 0) {
     data["oled"] = deviceStatus.oledReady ? "ok" : "error";
     data["r503"] = deviceStatus.sensorReady ? "ok" : "error";
+    data["r503_led"] = getR503LedCommandStatus();
     data["display"] = deviceStatus.displayAwake ? "awake" : "sleep";
     if (deviceStatus.fingerStateKnown) {
       data["finger_present"] = deviceStatus.fingerPresent;
