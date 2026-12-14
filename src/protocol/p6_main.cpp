@@ -19,9 +19,11 @@ Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT,
 
 String rxLine;
 bool discardingOverlongLine = false;
+uint32_t lastFingerPollAt = 0;
+constexpr uint32_t FINGER_POLL_INTERVAL_MS = 150;
 
 AtomicProtocol::DeviceStatus deviceStatus = {
-    false, false, true, false, false, false
+    false, false, false, false, false, false
 };
 
 void emitError(const char *code) {
@@ -36,15 +38,6 @@ void emitError(const char *code) {
 
 void processReceivedLine() {
   if (rxLine.length() == 0) return;
-
-  // Read the R503 only when status is requested. getImage() captures into
-  // the sensor's volatile image buffer; it does not modify template storage.
-  // This keeps the sensor quiet during normal protocol traffic.
-  if (rxLine.indexOf("\"GET_STATUS\"") >= 0 && deviceStatus.sensorReady) {
-    const uint8_t result = finger.getImage();
-    deviceStatus.fingerStateKnown = true;
-    deviceStatus.fingerPresent = (result == FINGERPRINT_OK);
-  }
 
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
 
@@ -89,6 +82,7 @@ void initializeHardware() {
   Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
   deviceStatus.oledReady =
       oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
+  deviceStatus.displayAwake = deviceStatus.oledReady;
 
   FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
                      Pins::R503_RX, Pins::R503_TX);
@@ -110,6 +104,27 @@ void initializeHardware() {
   }
 }
 
+// Read only the live image buffer to determine finger presence.
+// This does not create, search, load, store, or delete fingerprint templates.
+void pollFingerPresence() {
+  if (!deviceStatus.sensorReady) {
+    deviceStatus.fingerStateKnown = false;
+    return;
+  }
+
+  const uint32_t now = millis();
+  if (now - lastFingerPollAt < FINGER_POLL_INTERVAL_MS) return;
+  lastFingerPollAt = now;
+
+  const uint8_t result = finger.getImage();
+  if (result == FINGERPRINT_OK || result == FINGERPRINT_NOFINGER) {
+    deviceStatus.fingerStateKnown = true;
+    deviceStatus.fingerPresent = (result == FINGERPRINT_OK);
+  } else {
+    deviceStatus.fingerStateKnown = false;
+  }
+}
+
 } // namespace
 
 void setup() {
@@ -125,5 +140,6 @@ void setup() {
 
 void loop() {
   pollUsbSerial();
+  pollFingerPresence();
   delay(2);
 }
