@@ -1,6 +1,6 @@
-# P0–P5 Test Report
+# Enrolment Device Test Report — P0–P6
 
-Copy this file and fill it in. Attach the complete PlatformIO Build output and Serial Monitor log for each stage. Use **NOT RECORDED** when a build/upload result or test was not explicitly captured; do not infer it from a successful hardware log.
+Copy this file and fill it in. Attach the complete PlatformIO Build output and Serial Monitor/browser log for each stage. Use **NOT RECORDED** when a build/upload result or test was not explicitly captured; do not infer it from a successful hardware log. The P0–P5 entries below are historical snapshots from their respective test stages; their template counts are not the current sensor state.
 
 ## Test environment
 - Date/time:
@@ -120,3 +120,54 @@ Copy this file and fill it in. Attach the complete PlatformIO Build output and S
 
 ## Errors and attachments
 Paste full error output here. Do not send only the last compiler error line; include the first compiler error and surrounding context.
+
+## P6 — JSON Lines protocol and host integration
+
+### P6.1 — Transport, handshake, status, and events
+- JSON Lines parser/framing: PASS.
+- HELLO handshake and session activation: PASS.
+- GET_INFO / GET_STATUS / GET_CAPABILITIES: PASS.
+- DEVICE_READY, FINGER_DETECTED, FINGER_REMOVED events: PASS.
+- Initial ROM boot text may be logged as INVALID JSON by the browser client; subsequent valid HELLO is the protocol handshake.
+
+### P6.2 — Read-only template inspection and allocation
+- GET_TEMPLATE_COUNT: PASS.
+- GET_TEMPLATE_INFO slot inspection: PASS.
+- GET_NEXT_AVAILABLE_SLOT: PASS.
+- Final sensor snapshot after P6.5: count=2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot=3.
+
+### P6.3 — Enrollment preparation and capture capability
+- ENROLL_PREPARE: PASS.
+- First and second fingerprint image capture / feature conversion: FULL PASS.
+- Dedicated P6.3-C template enrollment capability test: FULL PASS (persistent enrollment was tested in that dedicated phase).
+- P6.5-D later used capture only and explicitly cancelled; it did not commit a template.
+
+### P6.4 — Lifecycle, LED feedback, and protocol robustness
+- P6.4-A lifecycle/recovery: functional pass; hardware failure-injection coverage was not completed.
+- P6.4-B R503 bi-color LED feedback: FULL PASS.
+- P6.4-C protocol robustness / USB reconnect: functional pass with reconnect invalid-message caveat.
+- P6.4-D invalid message handling, slot validation, JSON line boundary, and enrollment state recovery: FULL PASS.
+
+### P6.5 — Browser Web Serial host integration
+| Group | Result | Evidence |
+|---|---|---|
+| A — Web Serial connection and HELLO | FULL PASS | COM7 opened at 115200; expected identity and ready state |
+| B — Host command integration | FULL PASS | PING, INFO, STATUS, CAPABILITIES, count, slot info, next slot |
+| C — Event integration | FULL PASS | DEVICE_READY and repeated finger detected/removed transitions |
+| D — Enrollment workflow | FULL PASS | PREPARE, CAPTURE_FIRST, CAPTURE_SECOND, CANCEL; no COMMIT |
+| E — Connection recovery | FULL PASS | USB disconnect, reconnect, HELLO, DEVICE_READY, PING, GET_INFO |
+
+### Final P6.5 integrity verification
+- Template count: 2.
+- Slot 1: occupied.
+- Slot 2: occupied.
+- Slot 3: empty.
+- Next available slot: 3.
+- ENROLL_COMMIT: NOT SENT during P6.5-D.
+- Template deletion/database clear: NOT PERFORMED.
+
+### P6 build/upload evidence
+- Firmware identity returned by device: `1.0.0-dev`.
+- P6 hardware tests were performed on the device by the user.
+- Record the separate PlatformIO build and upload output here when available; do not infer build/upload status from successful hardware responses.
+
