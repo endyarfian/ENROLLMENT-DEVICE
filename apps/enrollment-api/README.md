@@ -2,7 +2,7 @@
 
 ## Database decision
 
-P8.5 uses **MySQL/MariaDB from XAMPP** instead of PostgreSQL. The schema uses InnoDB, `utf8mb4`, standard SQL DDL, `VARBINARY`, and foreign keys, and is intended to work with the MariaDB version bundled with current XAMPP releases.
+P8.5 uses **MySQL/MariaDB from XAMPP**. The schema uses InnoDB, `utf8mb4`, `VARBINARY(1536)` and foreign keys.
 
 Database name: `atomic_enrollment`.
 
@@ -12,37 +12,90 @@ Database name: `atomic_enrollment`.
 2. Open phpMyAdmin (usually `http://localhost/phpmyadmin`).
 3. Open the **Import** tab.
 4. Import [`database/schema.sql`](./database/schema.sql).
-5. Confirm that database `atomic_enrollment` contains:
-   - `enrollment_operators`
-   - `biometric_templates`
-   - `enrollment_audit_logs`
+5. Confirm that `atomic_enrollment` contains `enrollment_operators`, `biometric_templates` and `enrollment_audit_logs`.
 
-The SQL file also creates the database, so it can be imported while another database is selected.
+The SQL file creates the database if it does not exist.
 
 ## Tables
 
-### `enrollment_operators`
+- `enrollment_operators`: operator name, SIM validity date, active/suspended status and timestamps.
+- `biometric_templates`: exact R503 template bytes in `VARBINARY(1536)`, format, CRC32, SHA-256, source device ID/slot and creation timestamp.
+- `enrollment_audit_logs`: enrollment event, operator/template references, source device/slot, request ID and non-biometric details. It never stores raw template bytes.
 
-Stores operator identity metadata: name, SIM validity date, active/suspended status and timestamps.
+## Run the API locally
 
-### `biometric_templates`
+Requirements: Node.js 20.19+ or 22.12+, and XAMPP MySQL/MariaDB running.
 
-Stores the exact R503 1536-byte template in `VARBINARY(1536)`, plus its format, CRC32, SHA-256, source device ID and source sensor slot. It references an operator row. Template bytes must never be included in ordinary list/detail API responses.
+From PowerShell:
 
-### `enrollment_audit_logs`
+```powershell
+cd "D:\DIY PROJECT\A.T.O.M\Enrolment Device\ENROLLMENT-DEVICE\apps\enrollment-api"
+npm install
+Copy-Item .env.example .env
+```
 
-Records API enrollment events and source metadata. It intentionally does not store raw biometric bytes. Operator/template references become NULL if a referenced record is ever removed, preserving the audit row.
+Edit `.env` to match the XAMPP MySQL settings. The defaults assume host `127.0.0.1`, port `3306`, user `root`, empty password and database `atomic_enrollment`. If you configured a MySQL root password, set `DB_PASSWORD`.
 
-## Initial API contract
+Start the development API:
 
-The React app will call a local Node.js + TypeScript API. It must never connect directly to MySQL/MariaDB.
+```powershell
+npm run dev
+```
 
-- `POST /api/v1/enrollments` — validate operator fields and a Base64-encoded template, independently verify its 1536-byte length, CRC32 and SHA-256, then insert operator, template and audit event in one SQL transaction.
-- `GET /api/v1/enrollments` — list operator/template metadata only; never return template bytes.
-- `GET /api/v1/enrollments/:id` — retrieve one enrollment's metadata only.
-- `GET /api/v1/enrollments/:id/template` — explicit binary-retrieval route for P8.6 integrity testing; returns Base64 plus stored hashes. This route is not used by normal list/detail screens.
+The API binds to `127.0.0.1:3001` by default. Check database connectivity at [`http://127.0.0.1:3001/health`](http://127.0.0.1:3001/health).
 
-SQL statements must be parameterized. Database credentials belong only in the backend environment file and must not be committed.
+Type-check and production build:
+
+```powershell
+npm run typecheck
+npm run build
+npm start
+```
+
+Do not commit `.env`; it is ignored by Git. Keep the API bound to localhost for this unauthenticated development stage.
+
+## API contract
+
+React must call this API; it must never connect directly to MySQL/MariaDB.
+
+### `POST /api/v1/enrollments`
+
+Accepts operator metadata and an already-exported template. Example shape (the Base64 value below is deliberately a placeholder, not a valid template):
+
+```json
+{
+  "operator": {
+    "name": "Example Operator",
+    "sim_valid_until": "2027-12-31"
+  },
+  "source": {
+    "device_id": null,
+    "slot": 1
+  },
+  "template": {
+    "encoding": "base64",
+    "format": "r503-template-1536-byte-v1",
+    "length": 1536,
+    "crc32": "FDF00704",
+    "sha256": "<64 hexadecimal characters>",
+    "data": "<Base64 encoding of exactly 1536 bytes>"
+  }
+}
+```
+
+The API independently validates Base64, exact byte length, CRC32 and SHA-256. It inserts operator, template and audit event in one SQL transaction and returns IDs plus metadata only. It does not return the stored template bytes in the POST response.
+
+### Read endpoints
+
+- `GET /api/v1/enrollments` — list up to 100 records with operator metadata and template count; no template bytes.
+- `GET /api/v1/enrollments/:id` — operator and template metadata; no template bytes.
+- `GET /api/v1/enrollments/:id/template` — returns the latest template for that operator as Base64 with length, format, CRC32 and SHA-256. This explicit endpoint is intended for P8.6 retrieval/integrity testing, not normal list/detail UI.
+
+### Health
+
+- `GET /health` — reports API and database connectivity.
+
+All SQL values are parameterized. Request bodies and biometric payloads are not written to logs. The API clears its in-memory decoded template buffer after the request handler completes.
 
 ## P8.5 safety and privacy constraints
 
@@ -50,9 +103,9 @@ SQL statements must be parameterized. Database credentials belong only in the ba
 - Do not add sensor-side store, overwrite, delete or enrollment-commit commands.
 - Do not print Base64 template data or raw biometric bytes in logs.
 - Do not include template bytes in normal list/detail responses.
-- Keep the R503 slots 1 and 2 unchanged during P8.5.
+- Keep R503 slots 1 and 2 unchanged during P8.5.
 - This is a local development implementation, not production biometric security. Authentication, encryption at rest, key management, access policy, retention and deployment hardening remain separate requirements.
 
 ## Current status
 
-The SQL schema and API contract are the first P8.5 implementation deliverables. API implementation, XAMPP import verification and React-to-API integration remain pending until tested locally.
+SQL schema and the first Node.js + TypeScript API implementation are committed. They have **not yet been installed, built or tested on the user's XAMPP machine**. React-to-API integration and P8.6 end-to-end persistence/retrieval testing remain pending.
