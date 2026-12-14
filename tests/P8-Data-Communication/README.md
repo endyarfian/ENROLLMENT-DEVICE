@@ -123,3 +123,13 @@ Do not upload yet. First inspect the build output and correct any compile issues
 The first diagnostic run showed `packet_type=2` and `packet_length=130` for the first R503 DATA packet. This is consistent with a 128-byte payload plus 2 checksum bytes. The R503 manual states 128-byte packet payload is the default and packet length is N+2; the Adafruit extractor example uses 256-byte payload packets and therefore does not describe this device's current packet configuration.
 
 The parser now reads bounded variable packet sizes, validates address/checksum per packet, accumulates exactly 512 bytes, and requires the final END_DATA packet. Commit `f353d3deb5f899d17c1ab489042064372f50735a`. Build/hardware verification is pending. Export remains unproven until the actual template bytes pass host-side validation.
+
+
+## P8.3 configuration-aware R503 packet transfer — 15 December 2026
+
+- Updated `src/data-communication/template_export_service.cpp` to call `finger.getParameters()` before export. In the pinned Adafruit Fingerprint Sensor Library 2.1.4, this method maps the sensor packet-size register codes to actual payload byte sizes (32, 64, 128, or 256) in the public `finger.packet_len` field. The export path uses that mapped byte size; it does not call `setPacketSize()` or alter sensor configuration.
+- The receiver calculates the expected packet count as `512 / packetPayloadSize`, rejects unsupported/non-dividing sizes, validates the exact per-packet payload length and packet sequence (DATA for preceding packets, END_DATA for the final packet), verifies each checksum, and captures the address from the first packet before requiring all subsequent packet addresses to match.
+- Successful metadata now includes the sensor packet payload size and packet count. The Host Test Client preserves the structured firmware error and prints `failure_stage`, packet index/type/length, header bytes scanned, and body bytes received without logging biometric payload.
+- Firmware source commit: `02453f30d77ea22fe1e083a37038c73f2d668327`. Host Test Client commit: `5168d1a147c3784ecdd2005e3c38bfc359370e87`.
+- Source implementation is committed but **build and hardware verification are pending**. The user-described mock parser tests are treated as simulation-only evidence; they have not been independently reproduced in this session. Do not upload this changed firmware until the P8 build passes and the user explicitly authorizes the upload.
+- Preserve fingerprint slots 1 and 2. No template write, overwrite, enrollment commit, or deletion is part of this export path.
