@@ -676,3 +676,15 @@ Repository inspection on `main` confirms:
 - SQL schema and documentation are committed on `main`: schema commit `5afb3ff0c98915fa85b80498940f0f73c487a9bc`; API README commit `57b30b966b75b00d524aca8b762e63dc64b38957`; P8 milestone documentation commit follows in repository history.
 - P8.5 API implementation, XAMPP import verification and React-to-API integration are not yet complete. Do not claim database is installed or tested locally.
 - Continue to preserve sensor slots 1 and 2. Only persist the existing verified export bytes; do not add sensor-side store/overwrite/delete operations.
+
+### P8.5 API source implementation — 15 December 2026
+
+- Added Node.js + TypeScript Express API package in `apps/enrollment-api/` with `mysql2`, `dotenv`, `cors`, TypeScript and `tsx`.
+- Added `.env.example` for XAMPP defaults (127.0.0.1:3306, database `atomic_enrollment`, root user with blank password as an editable local default). `.env` and build artifacts are ignored by `.gitignore`.
+- `src/db.ts`: MySQL connection pool, UTF-8, date strings, bounded connection count.
+- `src/integrity.ts`: strict canonical Base64 decoding, exactly 1536-byte validation, independent CRC32 and SHA-256 calculation/comparison.
+- `src/server.ts`: localhost-bound API on port 3001; `/health`; POST `/api/v1/enrollments` with parameterized SQL and one transaction inserting operator, binary template and audit row; GET list/detail endpoints that omit biometric bytes; explicit GET `/api/v1/enrollments/:id/template` returning the latest template for the operator for P8.6 integrity verification.
+- The API never logs request bodies or template bytes; its decoded request buffer is zeroed in `finally`. The API is unauthenticated and must remain bound to localhost for this development milestone.
+- API setup, SQL import instructions, payload shape and endpoint contract are documented in `apps/enrollment-api/README.md`.
+- Source implementation has been committed to `main`, but has NOT yet been installed, built or tested on the user's machine. Do not claim API build, XAMPP connection or database persistence passed.
+- Next gate: user pulls latest `main`, imports `schema.sql` through phpMyAdmin, installs API dependencies, runs typecheck/build and `/health`; fix any reported errors before integrating React.
