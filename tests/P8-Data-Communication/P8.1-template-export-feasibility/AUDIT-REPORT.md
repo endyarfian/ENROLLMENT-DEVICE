@@ -1,123 +1,111 @@
 # P8.1 — R503 Template Export Feasibility Audit
 
-**Status:** Source-level feasibility confirmed; hardware verification pending. P8.1 is not complete.  
-**Audit date:** 14 December 2026  
-**Firmware source reviewed:** P7 stabilization entry point and existing P6 template services.  
+**Status:** R503 source specification and hardware packet behavior are now understood sufficiently for the revised P8.2 implementation. Actual successful export and host integrity validation remain pending.  
+**Audit date:** 15 December 2026  
+**Sensor:** GROW R503 / R503-M22 family  
 **Library:** Adafruit Fingerprint Sensor Library 2.1.4, pinned in `platformio.ini`.
 
 ## 1. Scope and safety
 
-This is a source/library audit only. No firmware source was changed, no firmware was uploaded, and no persistent sensor operation was performed.
+This audit concerns read-only export of existing templates. The firmware uses `loadModel(slot)` followed by `getModel()`; it does not call STORE, DELETE, EMPTY, `storeModel()`, `deleteModel()`, or `emptyDatabase()`.
 
-Latest hardware state supplied by the user remains:
+Latest user-confirmed read-only database state before the latest P8 parser tests:
 - Template count: 2.
 - Slot 1 occupied.
 - Slot 2 occupied.
 - Slot 3 empty.
 - Next available slot: 3.
 
-Preserve slots 1 and 2. Do not execute `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()` during export feasibility validation.
+Preserve slots 1 and 2. Do not perform persistent enrollment or deletion during export testing.
 
-## 2. Exact dependency evidence
+## 2. Correct R503 payload size
 
-The repository pins:
+The GROW R503/R503-M22 User Manual, version 1.4, technical specification table explicitly distinguishes:
+- **Characteristic value size: 512 bytes**
+- **Template size: 1536 bytes**
 
-```ini
-adafruit/Adafruit Fingerprint Sensor Library@2.1.4
-```
+These are different data structures. The earlier P8 audit incorrectly treated the 512-byte characteristic value as the complete template size. That was an audit error and the 512-byte export contract is superseded.
 
-Source references at the 2.1.4 tag:
-- [Adafruit_Fingerprint.cpp](https://github.com/adafruit/Adafruit-Fingerprint-Sensor-Library/blob/2.1.4/Adafruit_Fingerprint.cpp)
-- [Adafruit_Fingerprint.h](https://github.com/adafruit/Adafruit-Fingerprint-Sensor-Library/blob/2.1.4/Adafruit_Fingerprint.h)
-- [Official show_fingerprint_templates example](https://github.com/adafruit/Adafruit-Fingerprint-Sensor-Library/blob/2.1.4/examples/show_fingerprint_templates/show_fingerprint_templates.ino)
+Manual references:
+- [GROW R503/R503-M22 User Manual — technical specifications](https://robu-prod-media.s3.ap-south-1.amazonaws.com/uploads/2024/08/R503-fingerprint-module-user-manual.pdf#page=6)
+- [GROW R503/R503-M22 User Manual — UpChar](https://robu-prod-media.s3.ap-south-1.amazonaws.com/uploads/2024/08/R503-fingerprint-module-user-manual.pdf#page=23)
+- [GROW R503/R503-M22 User Manual — UART packet sending/receiving process](https://robu-prod-media.s3.ap-south-1.amazonaws.com/uploads/2024/08/R503-fingerprint-module-user-manual.pdf#page=36)
 
-## 3. Source-level findings
+The manual's packet-process section states that packet payload size is configurable to 32, 64, 128, or 256 bytes. For a 128-byte packet size, it describes 1 KiB as eight packets and specifies DATA (0x02) for continuation packets and END_DATA (0x08) for the final packet. The final packet may be shorter than the configured packet size.
 
-### 3.1 API sequence exists
+## 3. Hardware evidence
 
-The pinned library declares and implements:
-- `loadModel(uint16_t location)`: sends the sensor's LOAD command for the requested slot and asks the sensor to load the model from flash into character buffer 1.
-- `getModel()`: sends the UPLOAD command for character buffer 1 and causes the sensor to transfer template data over UART.
+The user's R503 reports:
+- `expected_packet_data_size: 128`
+- `packet_length: 130`
+- `packet_type: 0x02` (DATA)
 
-The official `show_fingerprint_templates` example calls `loadModel(id)`, checks its result, then calls `getModel()` and reads the subsequent UART data stream.
+The packet length is payload size plus the two-byte checksum, so 130 means 128 payload bytes plus checksum.
 
-**Interpretation:** the library provides the required command sequence for exporting a stored template. LOAD/UPLOAD are read operations with respect to the persistent template database; they do not call STORE, DELETE, or EMPTY. This conclusion is based on the pinned library source and must still be confirmed on the actual R503 hardware.
+The earlier parser stopped accepting data after 512 bytes. The next hardware run then reported a fifth DATA packet, which is consistent with the manual's 1536-byte template specification and proves that the previous four-packet assumption was too small. It does not yet prove the complete 1536-byte stream or its checksum validity.
 
-### 3.2 Template payload and packet framing in the official example
+## 4. Read-only sensor command sequence
 
-The official example documents:
-- Two data packets.
-- 267 bytes per packet.
-- 11 framing/checksum bytes per packet.
-- 256 template-data bytes per packet.
-- 512 template bytes in total.
-- 534 raw UART bytes received for the two packets.
+The pinned Adafruit Fingerprint Sensor Library 2.1.4 provides:
+- `loadModel(slot)`: load the selected flash-library template into the sensor's character buffer.
+- `getModel()`: issue the UPLOAD/UpChar command and receive the data stream from the sensor UART.
 
-The example copies the first 256-byte payload after the first 9-byte packet header, skips its 2-byte checksum and the next 9-byte header, then copies the second 256-byte payload.
+The R503 manual identifies UpChar as instruction 0x08 and states that it uploads the template buffer to the upper computer. The instruction does not affect buffer contents. The operation is read-only with respect to the persistent fingerprint library.
 
-This is strong source/example evidence for a 512-byte template payload in this library's supported sensor protocol path. It is not yet hardware confirmation for the project's particular R503 module/firmware configuration.
+The library's normal packet structure is not suitable for receiving a full multi-packet template; P8 uses a dedicated bounded UART parser to validate packet headers, stable module address, packet type, payload length, and checksum.
 
-### 3.3 Important library limitation
+## 5. Revised P8.2 transfer protocol
 
-The library's normal `Adafruit_Fingerprint_Packet` structure has a 64-byte data buffer and `getStructuredPacket()` is designed for ordinary bounded command/ACK packets. The official template extractor example therefore reads the template upload stream directly from the sensor UART rather than using `getStructuredPacket()` to collect the complete template.
+The complete 1536-byte template is first received and validated in device RAM. It is then transferred over USB CDC in bounded JSON Lines responses:
 
-P8 firmware should not attempt to place the full template upload into the library's 64-byte packet buffer. A dedicated bounded receiver/parser is required.
+1. `EXPORT_TEMPLATE {slot}`
+   - Requires an active HELLO session and valid slot.
+   - Calls read-only `getParameters()`, `loadModel(slot)`, and `getModel()`.
+   - Receives until END_DATA (0x08), bounded to 52 packets.
+   - Validates every sensor packet checksum and stable address.
+   - Requires exactly 1536 payload bytes.
+   - Returns transfer ID, total length, sensor packet size/count, chunk size/count, format, and CRC32. It does not return biometric bytes in this metadata response.
 
-### 3.4 Official example is not sufficient as production transfer code
+2. `READ_TEMPLATE_CHUNK {transfer_id, chunk_index}`
+   - Returns one 384-byte slice encoded as Base64 (512 characters).
+   - Four chunks make up the 1536-byte template.
+   - The response remains below the 1024-byte JSON Lines bound.
 
-The example uses a timed raw-byte collection loop and extracts the payload by fixed offsets. It is useful as evidence of the protocol sequence and expected byte count, but it does not provide the robustness required for P8:
-- It does not validate each packet header and checksum before accepting payload bytes.
-- It assumes the expected two-packet layout and fixed byte offsets.
-- It does not provide a resumable/transactional host transfer protocol.
-- It does not define behavior for a partial upload, USB disconnect, or malformed packet.
+3. `END_TEMPLATE_EXPORT {transfer_id}`
+   - Clears the in-memory biometric export cache after host validation.
+   - Cache also expires after 60 seconds and is cleared when the USB session is deactivated.
 
-P8 should implement strict packet validation based on the actual packet format and fail the entire export if any packet is incomplete or invalid. Do not store partial data in PostgreSQL as a completed template.
+The Host Test Client reassembles the four chunks, validates transfer ID/index/offset/length, verifies total length 1536 and CRC32, and never prints Base64 payload bytes to the serial log. The assembled browser buffer is zeroed after validation.
 
-## 4. Current firmware integration considerations
+## 6. Current implementation status
 
-- P7 entry point is `src/firmware-stabilization/p7_main.cpp`.
-- P7 currently services USB commands and polls R503 finger presence in the main loop.
-- R503 UART access must be serialized during template export. Pause/guard periodic finger-presence polling and any other sensor commands while the upload stream is being received.
-- P7 protocol line length is bounded (protocol transport limit is 1024 bytes). The 512-byte binary payload should be transferred to the host using a deliberately bounded encoding/framing scheme. Do not assume the sensor UART packet framing can be forwarded unchanged as a JSON Lines response.
-- Existing active-session gating must remain in force. Template export must not be available before a successful HELLO session.
-- The P7 capabilities currently report `fingerprint_template_read = false`; that remains accurate until firmware implementation and verification are complete.
+The following source changes have been committed to `main`:
+- Firmware receiver now targets 1536 bytes and accepts packet sizes 32/64/128/256.
+- Packet reception continues until END_DATA, not a hard-coded fourth packet.
+- USB transfer is split into four 384-byte chunks.
+- New protocol commands: `READ_TEMPLATE_CHUNK` and `END_TEMPLATE_EXPORT`.
+- Host Test Client performs chunk reassembly and CRC32 validation.
+- In-memory export cache is cleared after END, on timeout, and when USB session deactivates.
+- Raw biometric bytes are not included in diagnostics/logging.
 
-## 5. Proposed P8.2 behavior (not implemented)
+These source changes have **not yet been built or hardware-verified**. A successful compile is the next gate. Upload of the changed image still requires the user's explicit authorization.
 
-A dedicated read-only command is required, with a proposed name such as `EXPORT_TEMPLATE`. Exact schema is pending protocol design.
+## 7. Required hardware verification
 
-Minimum behavior:
-1. Require an active protocol session.
-2. Validate the requested slot range and confirm the slot is occupied.
-3. Issue `loadModel(slot)`.
-4. Issue `getModel()`.
-5. Receive and validate the complete sensor upload packet sequence.
-6. Extract exactly the confirmed template payload length.
-7. Calculate a checksum over the extracted template bytes.
-8. Transfer the bytes to the Front-End in bounded frames/chunks with transfer identity and explicit sequence/length metadata.
-9. End with an explicit completion response only after all bytes have been emitted successfully.
-10. Abort on timeout, malformed packet, checksum failure, buffer overflow, or session/USB loss. Never report a partial transfer as successful.
+- [ ] Build `pio run -e p8` successfully.
+- [ ] Obtain explicit authorization before uploading the changed firmware.
+- [ ] Verify read-only baseline: count 2, slots 1/2 occupied, slot 3 empty.
+- [ ] Export slot 1 only.
+- [ ] Confirm R503 transfer reaches END_DATA with exactly 1536 bytes and all packet checksums valid.
+- [ ] Confirm Host Test Client receives four chunks, reassembles 1536 bytes, and CRC32 matches.
+- [ ] Re-check count and slots; confirm no persistent template changed.
+- [ ] Only after slot 1 passes, repeat export for slot 2.
+- [ ] Compare repeated exports of a slot using SHA-256 if byte stability is part of the validation run.
 
-The host must reassemble chunks, validate total length and checksum, and only then submit the complete template to the local API.
+## 8. Conclusion
 
-## 6. Required hardware verification
+**Protocol/source feasibility:** the GROW manual specifies a 1536-byte template and the UpChar multi-packet protocol; the observed fifth DATA packet is consistent with the earlier 512-byte assumption being incomplete.
 
-Before P8.1 can be marked complete:
-- [ ] Confirm R503 sensor is ready and current slot state is read-only verified.
-- [ ] Select an existing occupied slot for export only; do not alter it.
-- [ ] Run the `loadModel(slot)` + `getModel()` sequence using a dedicated read-only diagnostic/test build after explicit upload authorization.
-- [ ] Capture the raw UART transfer and confirm packet boundaries, packet lengths, checksums, and total payload length.
-- [ ] Confirm exactly 512 template payload bytes are reconstructed (or document the actual hardware result if different).
-- [ ] Repeat export and compare SHA-256 values for stability.
-- [ ] Re-query template count and slots to prove the persistent database did not change.
-- [ ] Record hardware logs and the exact tested firmware/library versions.
+**Implementation status:** revised 1536-byte receiver and chunked USB protocol are committed, but compile and hardware validation are pending.
 
-No firmware upload or persistent fingerprint operation is authorized by this audit report.
-
-## 7. Conclusion
-
-**Source-level feasibility: FEASIBLE WITH CUSTOM RECEIVER/PARSER.**
-
-The pinned library and official example expose the LOAD → UPLOAD path and demonstrate a 512-byte template extraction split across two 256-byte data packets. The normal library packet receiver is not suitable for the complete template stream because its packet data buffer is only 64 bytes. P8.2 therefore needs a dedicated bounded UART packet receiver and a separate bounded USB transfer protocol.
-
-**Hardware status: NOT YET VERIFIED.** P8.1 remains open until the actual R503 export is captured, parsed, checksum-verified, and shown not to modify the existing sensor template database.
+**P8 FULL PASS:** not achieved. Do not treat slot-count queries or a successful build as proof of template export.
