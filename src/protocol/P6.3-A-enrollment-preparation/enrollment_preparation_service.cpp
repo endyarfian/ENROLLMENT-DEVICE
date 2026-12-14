@@ -119,11 +119,9 @@ bool handleEnrollmentPreparation(const String &line, String &responseLine,
     makeError(id, "SESSION_NOT_READY", responseLine);
     return true;
   }
-  if (!status.sensorReady) {
-    makeError(id, "SENSOR_UNAVAILABLE", responseLine);
-    return true;
-  }
 
+  // Cancellation only clears volatile RAM state. It must remain available
+  // even when the fingerprint sensor is unavailable.
   if (isCancel) {
     const bool wasPrepared = prepared;
     prepared = false;
@@ -131,6 +129,11 @@ bool handleEnrollmentPreparation(const String &line, String &responseLine,
     JsonDocument data;
     data["cancelled"] = wasPrepared;
     makeResponse(id, "ok", data, responseLine);
+    return true;
+  }
+
+  if (!status.sensorReady) {
+    makeError(id, "SENSOR_UNAVAILABLE", responseLine);
     return true;
   }
 
