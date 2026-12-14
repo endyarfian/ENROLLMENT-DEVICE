@@ -1,8 +1,8 @@
 # P8.6 — End-to-End Database Retrieval and Integrity
 
-**Status: PARTIAL PASS — script result received; final SQL/audit and original-digest confirmation pending.**
+**Status: PASS for the exercised read-back and SQL metadata/audit checks.**
 
-The user supplied `P8_6_RESULT: 'PASS'` from the PowerShell read-back script. That script calculates returned length, CRC32 and SHA-256 and compares them with metadata returned by the API. The SQL metadata query was reportedly run, but its output has not been provided for review. The script result alone does not prove equality with the original pre-save React digests.
+The user supplied `P8_6_RESULT: 'PASS'` from the PowerShell read-back script. It calculates returned length, CRC32 and SHA-256 and compares them with metadata returned by the API. The subsequent SQL query confirms operator ID 1 (`paijo`) is linked to template ID 1, length 1536, format `r503-template-1536-byte-v1`, CRC32 `FDF00704`, source slot 1, and audit event `ENROLLMENT_STORED` with a request UUID. The CRC32 matches the known slot-1 export value `0xFDF00704`. The SHA-256 database field is populated, but phpMyAdmin truncated its HEX display in the supplied output.
 
 ## Objective
 
@@ -31,15 +31,21 @@ Retrieve the exact R503 template saved by P8.5 and prove that the database round
 | R503 slots 1 and 2 | Occupied |
 | R503 slot 3 | Empty |
 
-## Latest observed result and remaining pass criteria
+## Latest observed result
 
 User-supplied output: `P8_6_RESULT: 'PASS'`.
 
-This confirms the script's checks against API-returned metadata: returned byte length, calculated CRC32 and calculated SHA-256. It is not yet sufficient for a full end-to-end PASS because:
-- the SQL metadata-only output has not been reviewed to confirm operator/template linkage and `ENROLLMENT_STORED` audit event;
-- direct comparison with the original pre-save React CRC32 and SHA-256 values has not been evidenced in the supplied output.
+The script confirms returned byte length, calculated CRC32 and calculated SHA-256 against API-returned metadata. The user's SQL query independently confirmed:
+- `operator_id=1`, operator name `paijo`;
+- `template_id=1` is related to operator 1;
+- `template_length=1536`;
+- `template_format=r503-template-1536-byte-v1`;
+- stored `crc32=FDF00704`, matching slot-1 export CRC32 `0xFDF00704`;
+- `source_slot=1`;
+- matching `ENROLLMENT_STORED` audit event and populated request UUID;
+- SHA-256 field populated. The full HEX display was truncated by phpMyAdmin.
 
-P8.6 may be closed as full PASS after these metadata and original-digest checks are confirmed. Do not repeat the POST save or alter the sensor merely to obtain this evidence.
+**P8.6 is PASS for the exercised retrieval/integrity and SQL metadata/audit checks.** Do not repeat the POST save or alter the sensor merely to obtain this evidence.
 
 ## Safety
 
