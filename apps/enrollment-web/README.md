@@ -67,6 +67,6 @@ npm run preview
 - P8.5 backend TypeScript typecheck/build: user-confirmed PASS.
 - P8.5 API health: user-confirmed `status=ok`, `database=connected`.
 - P8.5 React-to-API save: user-confirmed PASS after local CORS configuration allowed both `127.0.0.1:5173` and `localhost:5173`.
-- P8.6 retrieval script: user supplied `P8_6_RESULT: 'PASS'` for returned length/CRC32/SHA-256 compared with API-returned metadata. SQL operator/template/audit output and direct comparison to original React pre-save digests remain pending review.
+- P8.6 retrieval script: user supplied `P8_6_RESULT: 'PASS'` for returned length/CRC32/SHA-256 compared with API-returned metadata. SQL query confirmed operator/template linkage, 1536-byte format, slot-1 CRC32, source slot and `ENROLLMENT_STORED` audit event. phpMyAdmin truncated the displayed SHA-256 HEX value.
 
 The P8.5 save path is confirmed for the exercised workflow. Do not describe the complete P8.6 round-trip as closed until the remaining metadata/original-digest evidence is confirmed. The frontend production build for the final integrated revision has not been separately evidenced in the supplied logs.
