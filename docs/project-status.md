@@ -75,6 +75,10 @@ P7 is stabilization of the P6 firmware, not a feature-development release. See [
 - Fleet Device hardware is not available and is not a P8 dependency.
 - Fleet import, MQTT, whitelist assignment, Supabase production, Edge Functions, Tauri packaging, SQLite offline queue, and Vercel deployment are outside P8.
 
+### P8.1 initial source finding
+
+The pinned Adafruit Fingerprint Sensor Library 2.1.4 provides `loadModel(slot)` followed by `getModel()`. Its official template-extractor example documents a 512-byte template payload across two 267-byte UART data packets. Because the library's normal packet buffer is 64 bytes and the example parser does not validate packet checksums, P8 requires a dedicated bounded UART receiver/parser. This is source-level evidence only; the project's R503 hardware has not yet been tested for export. See [P8.1 audit report](../tests/P8-Data-Communication/P8.1-template-export-feasibility/AUDIT-REPORT.md).
+
 ### P8 stages
 
 1. **P8.1 — R503 Template Export Feasibility:** audit the exact pinned library and firmware; establish a read-only export method and transfer constraints.
