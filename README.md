@@ -1,63 +1,97 @@
 # Enrolment Device 1.0
 
-USB-connected fingerprint enrollment terminal for Fleet Device 2.0.
+USB-connected biometric enrollment terminal for the A.T.O.M. fleet platform.
+
+The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 fingerprint sensor. A computer connects over native USB CDC; the browser-based Host Test Client uses Web Serial and the device's JSON Lines protocol.
+
+## Current project status
+
+- **Active firmware:** P6 protocol firmware in `src/protocol/`.
+- **Latest reported firmware identity:** `1.0.0-dev`.
+- **Latest completed validation:** P6.1 through P6.5, based on the hardware logs recorded in [project status](docs/project-status.md) and [test history](docs/test-history.md).
+- **Production release:** Not yet declared. P7 stabilization, source audit, release build, and regression checks remain pending.
+- **Production enrollment write:** Supported by the firmware command set, but intentionally excluded from the Host Test Client's safe integration workflow.
 
 ## Hardware baseline
 
-- ESP32-C3 SuperMini, 16-pin variant
-- 0.96-inch 128x64 I2C OLED (SSD1306 assumed; verify controller/address)
-- Standard 3.3 V GROW R503 fingerprint sensor
-- USB-C native USB CDC serial
-- PlatformIO + Arduino framework
+- ESP32-C3 SuperMini, 16-pin variant (PlatformIO target: `esp32-c3-devkitm-1`; verify exact clone/revision).
+- 0.96-inch 128×64 I²C OLED (SSD1306 assumed; address configured as `0x3C`).
+- GROW R503 fingerprint sensor, standard 3.3 V variant, WAKEUP enabled.
+- USB-C native USB CDC connection to a computer.
+- VS Code + PlatformIO, Arduino framework.
 
-## Baseline pinout
+See [hardware baseline](docs/hardware-baseline.md) for pinout and electrical cautions.
 
-| ESP32-C3 GPIO | Connection | Purpose |
-|---|---|---|
-| GPIO0 | OLED SDA | I2C data |
-| GPIO1 | OLED SCL | I2C clock |
-| GPIO4 | R503 TXD | MCU UART RX |
-| GPIO5 | R503 RXD | MCU UART TX |
-| GPIO6 | R503 WAKEUP | Active-low touch input |
-| 3V3 | OLED VCC, R503 pin 1 and pin 6 | Supply |
-| GND | All grounds | Common ground |
-| USB-C | Computer | USB CDC |
+## Repository layout
 
-Verify exact sensor model, connector pin numbering, board silkscreen and OLED controller before wiring. This baseline is for standard 3.3 V R503, not R503-5V. Never identify connector pins by wire color. Confirm regulator capacity and local sensor decoupling.
-
-## P0–P5 test firmware
-
-Each stage has its own source folder under `src/tests/` and a test checklist under `tests/`. Select one environment at a time in PlatformIO.
-
-| Stage | Purpose | Build environment | Persistent template writes |
-|---|---|---|---|
-| P0 | OLED, R503 handshake, WAKEUP, sleep/wake | `p0` | No |
-| P1 | Read-only image capture + temporary feature conversion | `p1` | No |
-| P2 | Enroll one test finger into a confirmed empty slot | `p2` | Yes, one slot |
-| P3 | Search/verify enrolled finger | `p3` | No |
-| P4 | USB serial `ENROLL/1` protocol smoke test | `p4` | No |
-| P5 | Host-command/display workflow smoke test | `p5` | No |
-
-### Build and upload
-
-In VS Code PlatformIO, select the matching environment (e.g. `p0`) and run Build, then Upload. Or use the PlatformIO CLI:
-
-```bash
-pio run -e p0
-pio run -e p1
-pio run -e p2
-pio run -e p3
-pio run -e p4
-pio run -e p5
-pio run -e p0 -t upload
+```text
+include/                 Shared hardware configuration
+src/protocol/            Active P6 protocol firmware
+src/tests/P0-P5/         Historical, stage-specific test firmware
+src/emoji/               Bitmap assets in header files; retained for future UI work
+tests/P0-P5/             P0-P5 test plans
+tests/protocol/          P6 protocol test vectors and procedures
+tests/host-client/       Browser Web Serial Host Test Client
+docs/                   Hardware, development, status, and test documentation
+memory.md               Extended project handoff notes
+platformio.ini           PlatformIO environments p0 through p6
 ```
 
-Open Serial Monitor at 115200 baud. Use the matching checklist in `tests/Px/TEST_PLAN.md`.
+Do not move or remove historical test firmware or emoji assets without checking their references and build filters first.
 
-**Important:** P2 writes a template to the selected slot. Use a dedicated test sensor or a slot confirmed empty; never use an operator's slot. The P2 firmware checks the slot before writing and aborts if it reports occupied or cannot be checked safely. Do not erase templates as part of routine testing.
+## PlatformIO environments
 
-The ESP32-C3 target and USB CDC flags are initial settings for this SuperMini baseline. Build and hardware compatibility still need to be confirmed on the user's exact board and sensor. The code has not been locally compiled or independently hardware-tested by the assistant.
+The repository currently defines:
 
-## Not included yet
+| Environment | Source selection | Purpose |
+|---|---|---|
+| `p0`–`p5` | Matching `src/tests/Px/` folder | Historical hardware/test stages |
+| `p6` | `src/protocol/` | Active JSON Lines protocol firmware |
 
-P5 is a device-side serial/display smoke test, not production dashboard integration. Random idle character animation, love/angry animation assets, real browser Web Serial integration, authenticated server transfer, encrypted template packages, and production enrollment workflow remain future implementation stages.
+Build the active P6 firmware:
+
+```powershell
+pio run -e p6
+```
+
+Upload P6 only when explicitly intended and after confirming the connected board/port:
+
+```powershell
+pio run -e p6 -t upload
+```
+
+Build an individual historical test environment with `pio run -e p0` through `pio run -e p5`. P2 performs a persistent fingerprint-template write; do not run its enrollment procedure casually. See [development workflow](docs/development.md).
+
+**Current configuration note:** `platformio.ini` still defaults to `p0`. This is intentionally documented as a cleanup item; do not assume a bare `pio run` builds the active P6 firmware. Use the explicit `-e p6` command until the default is changed and verified.
+
+## Host Test Client
+
+The browser client is located at `tests/host-client/`.
+
+From the repository root in PowerShell:
+
+```powershell
+py -m http.server 8000
+```
+
+Open:
+
+```text
+http://localhost:8000/tests/host-client/
+```
+
+Select the ESP32-C3 serial port and connect at 115200 baud. Close PlatformIO Serial Monitor first if it is holding the same COM port.
+
+The client supports protocol handshake, read-only status/template inspection, event observation, and a non-committing enrollment preparation/capture/cancel flow. It must not send `ENROLL_COMMIT` during routine integration testing. Do not add commit/delete/database-clear controls to the safe test client without a separately reviewed requirement and explicit authorization.
+
+## Safety rules
+
+- Preserve existing fingerprint templates. The latest recorded state after P6.5 was count **2**, slot 1 occupied, slot 2 occupied, and slot 3 empty.
+- Never use `ENROLL_COMMIT`, template deletion, or database-clear commands during read-only validation.
+- `ENROLL_CAPTURE_FIRST` and `ENROLL_CAPTURE_SECOND` use volatile sensor buffers; they are not a substitute for a verified commit flow.
+- Do not infer an empty slot from an unsupported sensor error. Use the implemented slot-status/allocation read commands and verify the result.
+- Keep the Enrolment Device ESP32-C3 pin mapping separate from the Fleet Device ESP32-S3 schematic.
+
+## Not yet a production release
+
+The current P6 validation demonstrates the tested protocol and host integration paths; it does not by itself constitute a production release. Random idle character animation, love/angry animation behavior, authenticated server transfer, encrypted template packages, final production identity/configuration, and release hardening remain future work. See [project status](docs/project-status.md).
