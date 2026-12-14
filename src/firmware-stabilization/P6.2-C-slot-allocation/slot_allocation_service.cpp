@@ -95,7 +95,8 @@ void refreshNextAvailableSlotForRequest(const String &line,
   uint8_t cachedPage = 0xFF;
   uint8_t bitmap[INDEX_BYTES_PER_PAGE] = {};
 
-  for (uint16_t slot = 1; slot <= maxSlot; ++slot) {
+  for (uint16_t slot = 1;
+       slot <= maxSlot && isValidTemplateSlot(slot, capacity); ++slot) {
     const uint8_t page = static_cast<uint8_t>(slot / INDEX_PAGE_SIZE);
     if (page != cachedPage) {
       if (!readIndexPage(finger, page, bitmap)) return;
