@@ -9,7 +9,7 @@ constexpr uint16_t USB_CHUNK_SIZE = 384;
 constexpr uint8_t USB_CHUNK_COUNT = TEMPLATE_PAYLOAD_SIZE / USB_CHUNK_SIZE;
 constexpr uint32_t EXPORT_CACHE_TIMEOUT_MS = 60000;
 constexpr uint16_t MAX_SENSOR_PACKET_DATA_SIZE = 256;
-constexpr uint8_t MAX_TEMPLATE_PACKETS = 20;
+constexpr uint8_t MAX_TEMPLATE_PACKETS = 52;
 constexpr uint32_t SENSOR_PACKET_TIMEOUT_MS = 5000;
 constexpr uint8_t MAX_HEADER_NOISE_BYTES = 64;
 constexpr char BASE64_TABLE[] =
@@ -118,7 +118,6 @@ bool readPacketHeader(HardwareSerial &serial, uint8_t header[9],
 
 uint8_t cachedTemplate[TEMPLATE_PAYLOAD_SIZE] = {};
 bool cachedTemplateValid = false;
-uint16_t cachedTemplateSlot = 0;
 uint32_t cachedTransferId = 0;
 uint32_t cachedTemplateCrc = 0;
 uint32_t cachedTemplateAt = 0;
@@ -127,7 +126,6 @@ uint32_t transferCounter = 0;
 void clearExportCache() {
   memset(cachedTemplate, 0, sizeof(cachedTemplate));
   cachedTemplateValid = false;
-  cachedTemplateSlot = 0;
   cachedTransferId = 0;
   cachedTemplateCrc = 0;
   cachedTemplateAt = 0;
@@ -270,6 +268,8 @@ bool isExportCommand(const JsonDocument &request) {
          strcmp(command, "END_TEMPLATE_EXPORT") == 0;
 }
 } // namespace
+
+void resetTemplateExportCache() { clearExportCache(); }
 
 bool handleTemplateExport(const String &line, String &responseLine,
                           Adafruit_Fingerprint &finger,
@@ -414,7 +414,6 @@ bool handleTemplateExport(const String &line, String &responseLine,
     return true;
   }
 
-  cachedTemplateSlot = slot;
   cachedTemplateCrc = calculateCrc32(cachedTemplate, sizeof(cachedTemplate));
   cachedTransferId = nextTransferId();
   cachedTemplateAt = millis();
