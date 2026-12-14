@@ -217,7 +217,7 @@ app.get("/api/v1/enrollments/:id/template", async (req, res, next) => {
       return;
     }
     const [rows] = await pool.execute(
-      "SELECT id, template_data, template_length, template_format, HEX(sha256) AS sha256, crc32 FROM biometric_templates WHERE id = ?",
+      "SELECT id, template_data, template_length, template_format, HEX(sha256) AS sha256, crc32 FROM biometric_templates WHERE operator_id = ? ORDER BY created_at DESC LIMIT 1",
       [id],
     );
     const templateRows = rows as Array<{
