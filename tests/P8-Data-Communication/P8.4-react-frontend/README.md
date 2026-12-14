@@ -1,6 +1,6 @@
 # P8.4 — React Front-End Validation
 
-**Implementation status:** Source scaffold and first functional Web Serial workflow are committed. Local install/build and browser/hardware regression are still pending.
+**Implementation status:** PASS for the tested core workflow. User confirmed the app is usable and supplied React browser logs showing successful USB handshake and read-only export of R503 slots 1 and 2, with CRC32 verification and SHA-256 calculation.
 
 ## Scope
 
@@ -54,6 +54,16 @@ Expected values from the completed P8.2/P8.3 hardware test:
 - Chunking: 4 × 384 bytes.
 
 A SHA-256 value is calculated by the app and shown for future API/database comparison. It is not expected to be a fixed literal until the actual hardware export is run in this app.
+
+## Latest user-supplied validation result — 15 December 2026
+
+- USB connection at 115200 baud and protocol 1.0 HELLO handshake: PASS.
+- Read-only device inspection: template count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3 (pre-export).
+- React export slot 1: 1536 bytes; four 384-byte chunks; CRC32 `0xFDF00704`; SHA-256 calculated; firmware cache released.
+- React export slot 2: 1536 bytes; four 384-byte chunks; CRC32 `0x565EAE98`; SHA-256 calculated; firmware cache released.
+- Both exports declared `read_only=true`; Base64 payloads were redacted in logs.
+- The actual SHA-256 digest strings were not included in the supplied logs.
+- The supplied logs do not explicitly show the manual clear-buffer action, disconnect cleanup, or a fresh post-export sensor integrity query. These are supplementary checks, not evidence of a failure in the tested export workflow.
 
 ## Safety checks
 
