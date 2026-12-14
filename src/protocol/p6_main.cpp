@@ -1,5 +1,5 @@
 // A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules live in P6.1-A through P6.3-B directories.
+// Stage-specific modules live in P6.1-A through P6.3-C directories.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -17,6 +17,7 @@
 #include "P6.2-C-slot-allocation/slot_allocation_service.h"
 #include "P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
 #include "P6.3-B-fingerprint-capture/fingerprint_capture_service.h"
+#include "P6.3-C-template-enrollment/template_enrollment_service.h"
 
 namespace {
 HardwareSerial FingerSerial(1);
@@ -76,8 +77,17 @@ void processReceivedLine(const String &line) {
       AtomicProtocol::handleFingerprintCapture(
           line, response, finger, deviceStatus, session.isActive());
 
-  if (!enrollmentCommand && !captureCommand) {
+  const bool templateEnrollmentCommand =
+      AtomicProtocol::handleTemplateEnrollment(
+          line, response, finger, deviceStatus, session.isActive());
+
+  if (!enrollmentCommand && !captureCommand && !templateEnrollmentCommand) {
     AtomicProtocol::handleLine(line, response, deviceStatus);
+  }
+
+  if (requestCommandIs(line, "ENROLL_COMMIT") && responseIsSuccessful(response)) {
+    AtomicProtocol::resetFingerprintCapture();
+    AtomicProtocol::resetEnrollmentPreparation();
   }
 
   if (requestCommandIs(line, "ENROLL_CANCEL") ||
