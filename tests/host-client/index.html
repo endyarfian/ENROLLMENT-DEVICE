@@ -48,7 +48,7 @@
     <button data-export-slot="1" disabled>Export template · slot 1</button>
     <button data-export-slot="2" disabled>Export template · slot 2</button>
     <div id="export-status" class="muted">Belum ada pengujian ekspor.</div>
-    <p class="muted">Membaca template tersimpan dari R503 dan memvalidasi Base64, panjang 512 byte, serta CRC32 di browser. Payload biometrik tidak ditampilkan atau ditulis ke serial log. Tidak ada perintah commit, overwrite, atau delete.</p>
+    <p class="muted">Membaca template tersimpan dari R503 (1536 byte) melalui transfer USB bertahap; browser menggabungkan chunk dan memvalidasi Base64 serta CRC32. Payload biometrik tidak ditampilkan atau ditulis ke serial log. Tidak ada perintah commit, overwrite, atau delete.</p>
   </section>
 
   <section class="panel">
@@ -108,6 +108,9 @@
       const safeMessage = JSON.parse(JSON.stringify(message));
       if (safeMessage.data && safeMessage.data.template_base64) {
         safeMessage.data.template_base64 = "[REDACTED: biometric payload]";
+      }
+      if (safeMessage.data && safeMessage.data.chunk_base64) {
+        safeMessage.data.chunk_base64 = "[REDACTED: biometric payload chunk]";
       }
       log("RX", safeMessage, message.status === "ok" ? "ok" : "err");
       const waiter = pending.get(message.id);
@@ -235,33 +238,63 @@
   }
   async function exportTemplate(slot, button) {
     button.disabled = true;
-    $("export-status").textContent = "Mengekspor slot " + slot + "…";
+    $("export-status").textContent = "Mengekspor template 1536 byte dari slot " + slot + "…";
+    let transferId = null;
     try {
-      const response = await sendCommand("EXPORT_TEMPLATE", { slot }, 15000);
-      if (response.status !== "ok") {
-        const error = new Error((response.data && response.data.code) || "EXPORT_FAILED");
-        error.responseData = response.data || {};
+      const startResponse = await sendCommand("EXPORT_TEMPLATE", { slot }, 30000);
+      if (startResponse.status !== "ok") {
+        const error = new Error((startResponse.data && startResponse.data.code) || "EXPORT_FAILED");
+        error.responseData = startResponse.data || {};
         throw error;
       }
-      const data = response.data || {};
-      if (data.slot !== slot || data.template_format !== "r503-template-512-byte-v1" ||
-          data.encoding !== "base64" || data.read_only !== true) {
-        throw new Error("Metadata ekspor tidak sesuai kontrak P8");
+
+      const meta = startResponse.data || {};
+      transferId = Number(meta.transfer_id) >>> 0;
+      if (meta.slot !== slot || !transferId ||
+          meta.template_format !== "r503-template-1536-byte-v1" ||
+          meta.template_length !== 1536 || meta.chunk_size !== 384 ||
+          meta.chunk_count !== 4 || meta.encoding !== "base64-per-chunk" ||
+          meta.read_only !== true) {
+        throw new Error("Metadata transfer P8 tidak sesuai kontrak");
       }
-      const bytes = decodeBase64Strict(data.template_base64);
-      if (data.template_length !== 512 || bytes.length !== 512) {
-        throw new Error("Panjang template bukan 512 byte");
+
+      const bytes = new Uint8Array(meta.template_length);
+      for (let index = 0; index < meta.chunk_count; index++) {
+        const response = await sendCommand("READ_TEMPLATE_CHUNK", {
+          transfer_id: transferId,
+          chunk_index: index
+        }, 15000);
+        if (response.status !== "ok") {
+          const error = new Error((response.data && response.data.code) || "CHUNK_READ_FAILED");
+          error.responseData = response.data || {};
+          throw error;
+        }
+        const chunk = response.data || {};
+        const expectedOffset = index * meta.chunk_size;
+        const decoded = decodeBase64Strict(chunk.chunk_base64);
+        if (chunk.transfer_id !== transferId || chunk.chunk_index !== index ||
+            chunk.offset !== expectedOffset || chunk.chunk_length !== meta.chunk_size ||
+            decoded.length !== meta.chunk_size ||
+            expectedOffset + decoded.length > bytes.length) {
+          throw new Error("Metadata/ukuran chunk " + index + " tidak valid");
+        }
+        bytes.set(decoded, expectedOffset);
+        decoded.fill(0);
       }
+
+      if (bytes.length !== 1536) throw new Error("Panjang template bukan 1536 byte");
       const actualCrc = crc32(bytes);
-      const expectedCrc = Number(data.crc32) >>> 0;
-      if (!Number.isFinite(Number(data.crc32)) || actualCrc !== expectedCrc) {
+      const expectedCrc = Number(meta.crc32) >>> 0;
+      if (!Number.isFinite(Number(meta.crc32)) || actualCrc !== expectedCrc) {
         throw new Error("CRC32 mismatch: expected " + expectedCrc + ", actual " + actualCrc);
       }
+
       $("export-status").textContent =
-        "PASS · slot " + slot + " · 512 byte · Base64 valid · CRC32 0x" +
+        "PASS · slot " + slot + " · 1536 byte · 4 chunk · CRC32 0x" +
         actualCrc.toString(16).padStart(8, "0").toUpperCase();
       log("P8 EXPORT VALIDATION PASS", {
-        slot, template_length: bytes.length, encoding: "base64",
+        slot, template_length: bytes.length, chunks: meta.chunk_count,
+        encoding: "base64-per-chunk",
         crc32: "0x" + actualCrc.toString(16).padStart(8, "0").toUpperCase(),
         read_only: true, biometric_payload: "not logged"
       }, "ok");
@@ -281,6 +314,16 @@
         body_bytes_received: failure ? failure.body_bytes_received : undefined
       }, "err");
     } finally {
+      if (transferId !== null && connected && sessionReady) {
+        try {
+          const endResponse = await sendCommand("END_TEMPLATE_EXPORT", {
+            transfer_id: transferId
+          }, 5000);
+          if (endResponse.status !== "ok") log("EXPORT CACHE RELEASE WARNING", endResponse.data, "err");
+        } catch (releaseError) {
+          log("EXPORT CACHE RELEASE WARNING", releaseError.message, "err");
+        }
+      }
       button.disabled = !connected || !sessionReady;
     }
   }
