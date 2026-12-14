@@ -108,6 +108,10 @@ bool handleFingerprintCapture(const String &line, String &responseLine,
     return true;
   }
 
+  // A successful image capture consumes the removal transition. If image2Tz
+  // fails, another capture attempt must wait for a fresh remove/re-place cycle.
+  fingerRemovalObserved = false;
+
   const uint8_t buffer = isFirst ? 1 : 2;
   const uint8_t conversionResult = finger.image2Tz(buffer);
   if (conversionResult != FINGERPRINT_OK) {
@@ -118,7 +122,6 @@ bool handleFingerprintCapture(const String &line, String &responseLine,
 
   if (isFirst) {
     firstImageCaptured = true;
-    fingerRemovalObserved = false;
   } else {
     secondImageCaptured = true;
   }
