@@ -1,0 +1,83 @@
+# P8 — Data Communication
+
+**Status:** Defined; implementation not started.  
+**Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
+
+## Objective
+
+Prove the first centralized biometric data path:
+
+`GROW R503 → ESP32-C3 template export → USB CDC → React Front-End → local Node.js API → PostgreSQL (Laragon) → retrieve and verify integrity`.
+
+The current scope is only template export, transfer, local database storage, and retrieval. Fleet Device hardware is not available and is not required for P8.
+
+## Agreed architecture
+
+- Enrollment Device: ESP32-C3 + GROW R503; USB CDC at 115200 baud; sensor UART at 57600 baud.
+- Host: React + Vite + TypeScript using Web Serial.
+- Backend: local Node.js + TypeScript REST API.
+- Database: PostgreSQL running under Laragon.
+- React must not connect directly to PostgreSQL; all database access goes through the local API.
+- Firmware does not connect directly to PostgreSQL, Supabase, or the internet.
+- Local USB operation does not require backend registration. `device_id: null` remains valid.
+- Supabase production, Tauri, SQLite offline cache, Vercel, MQTT, Fleet Device import, whitelist assignment, and vehicle tests are outside P8.
+
+## Work breakdown
+
+### P8.1 — R503 Template Export Feasibility
+Audit the exact pinned Adafruit Fingerprint library and current P6/P7 services. Establish the real read-only export API/command sequence, payload length, packet framing, transfer limits, timeout behavior, and integrity checks. Distinguish source-level evidence from hardware proof.
+
+**Exit gate:** a documented read-only export method and justified transfer protocol. No firmware changes or uploads in this audit.
+
+### P8.2 — Firmware Template Export
+After P8.1, implement a dedicated read-only export command in the P7 stabilization codebase. Use bounded transfer framing; include transfer identity, slot, length/chunk metadata, and integrity validation as justified by the audit. Enforce an active USB session and reject invalid slots or incomplete requests.
+
+Export must not create, overwrite, commit, or delete a sensor template. Preserve P6 and `default_envs = p6`. Build and hardware-test separately; firmware upload requires explicit user authorization.
+
+**Exit gate:** actual template bytes exported with matching length/checksum, while template count and occupied slots remain unchanged.
+
+### P8.3 — React Front-End
+Build the React + Vite + TypeScript test UI. Connect through Web Serial, perform HELLO/session handling, initiate export, reassemble the transfer, validate integrity, and collect operator metadata.
+
+### P8.4 — Local API and PostgreSQL
+Build a Node.js + TypeScript REST API connected to Laragon PostgreSQL. Store template binary as `BYTEA`, with operator/template metadata and an enrollment/export audit record. Use parameterized SQL, validation, transactions, and backend-only environment credentials. Ordinary list responses must not expose template bytes.
+
+### P8.5 — End-to-End Test
+Test export → USB → React → API → PostgreSQL → retrieval. Compare exact byte length and SHA-256; verify the R503 template count and occupied slots remain unchanged.
+
+## Data and security rules
+
+- Fingerprint templates are sensitive biometric data. Do not treat them as ordinary operator profile fields.
+- Do not store fingerprint images; P8 concerns R503 template data only.
+- Do not expose raw template bytes in normal list/detail responses or browser logs.
+- Keep PostgreSQL credentials on the backend, never in React or firmware.
+- Use a template format/version identifier; do not assume format details without library/protocol evidence.
+- SHA-256 verifies transfer integrity, not authenticity or confidentiality. Production encryption, key management, authorization, retention, and audit policy must be designed before Supabase deployment.
+
+## Hardware safety and constraints
+
+- Latest confirmed sensor state: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3.
+- Preserve slots 1 and 2.
+- P8.1 must be read-only. No `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()` during export validation.
+- Slot count/info is not template export. Export is proven only after actual bytes are received and integrity-checked.
+- No firmware upload without explicit authorization.
+- P7.7 passed only for its documented executed scope; P8 is new feature work.
+
+## Non-goals
+
+Fleet Device template import, MQTT, whitelist assignment, Supabase production integration, Edge Functions, Tauri packaging, SQLite offline queue, Vercel deployment, and vehicle testing.
+
+## Current baseline
+
+- P6: validated protocol baseline in `src/protocol/`.
+- P7: stabilization firmware in `src/firmware-stabilization/`, entry `p7_main.cpp`.
+- Protocol version 1.0; firmware identity `1.0.0-dev`; `device_id: null`.
+- PlatformIO default remains `p6`.
+- Existing R503 slots 1 and 2 must remain intact.
+
+Existing build commands:
+
+```powershell
+pio run -e p6
+pio run -e p7
+```
