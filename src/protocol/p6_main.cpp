@@ -1,5 +1,5 @@
 // A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules live in P6.1-A through P6.4-A directories.
+// Stage-specific modules are coordinated here across P6.1-A through P6.4-A milestones.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
