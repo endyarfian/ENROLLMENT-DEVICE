@@ -240,6 +240,7 @@
     button.disabled = true;
     $("export-status").textContent = "Mengekspor template 1536 byte dari slot " + slot + "…";
     let transferId = null;
+    let assembledBytes = null;
     try {
       const startResponse = await sendCommand("EXPORT_TEMPLATE", { slot }, 30000);
       if (startResponse.status !== "ok") {
@@ -259,6 +260,7 @@
       }
 
       const bytes = new Uint8Array(meta.template_length);
+      assembledBytes = bytes;
       for (let index = 0; index < meta.chunk_count; index++) {
         const response = await sendCommand("READ_TEMPLATE_CHUNK", {
           transfer_id: transferId,
@@ -298,7 +300,6 @@
         crc32: "0x" + actualCrc.toString(16).padStart(8, "0").toUpperCase(),
         read_only: true, biometric_payload: "not logged"
       }, "ok");
-      bytes.fill(0);
     } catch (e) {
       $("export-status").textContent = "FAIL · slot " + slot + " · " + e.message;
       const failure = e.responseData || null;
@@ -314,6 +315,7 @@
         body_bytes_received: failure ? failure.body_bytes_received : undefined
       }, "err");
     } finally {
+      if (assembledBytes) assembledBytes.fill(0);
       if (transferId !== null && connected && sessionReady) {
         try {
           const endResponse = await sendCommand("END_TEMPLATE_EXPORT", {
