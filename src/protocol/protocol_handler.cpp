@@ -6,18 +6,17 @@
 namespace AtomicProtocol {
 namespace {
 
+constexpr char DEVICE_TYPE[] = "ATOMIC_ENROLLMENT_DEVICE";
+constexpr char HARDWARE_TYPE[] = "ESP32-C3";
+constexpr char FIRMWARE_VERSION[] = "1.0.0-dev";
+
 void buildErrorResponse(const char *id, const char *code, String &out) {
   JsonDocument response;
   response["type"] = "response";
   response["protocol"] = PROTOCOL_VERSION;
-  if (id != nullptr) {
-    response["id"] = id;
-  } else {
-    response["id"] = nullptr;
-  }
+  response["id"] = id;
   response["status"] = "error";
-  JsonObject data = response["data"].to<JsonObject>();
-  data["code"] = code;
+  response["data"]["code"] = code;
 
   out = "";
   serializeJson(response, out);
@@ -32,9 +31,38 @@ bool isValidId(const JsonVariantConst &value) {
   return length > 0 && length <= MAX_COMMAND_ID_LENGTH;
 }
 
+void addIdentity(JsonObject data, const DeviceStatus &status) {
+  data["device_type"] = DEVICE_TYPE;
+  data["device_id"] = nullptr; // Provisioning is not implemented in P6.1-B.
+  data["firmware_version"] = FIRMWARE_VERSION;
+  data["protocol_version"] = PROTOCOL_VERSION;
+  data["hardware"] = HARDWARE_TYPE;
+  data["state"] = (status.oledReady && status.sensorReady) ? "ready" : "degraded";
+}
+
+void addCapabilities(JsonObject data) {
+  JsonArray commands = data["commands"].to<JsonArray>();
+  commands.add("HELLO");
+  commands.add("PING");
+  commands.add("GET_INFO");
+  commands.add("GET_STATUS");
+  commands.add("GET_CAPABILITIES");
+
+  JsonArray features = data["features"].to<JsonArray>();
+  features.add("usb_cdc");
+  features.add("json_lines");
+  features.add("oled_status");
+  features.add("r503_status");
+
+  data["fingerprint_template_read"] = false;
+  data["fingerprint_template_write"] = false;
+  data["fingerprint_template_delete"] = false;
+}
+
 } // namespace
 
-bool handleLine(const String &line, String &responseLine) {
+bool handleLine(const String &line, String &responseLine,
+                const DeviceStatus &deviceStatus) {
   JsonDocument request;
   const DeserializationError parseError = deserializeJson(request, line);
 
@@ -43,10 +71,11 @@ bool handleLine(const String &line, String &responseLine) {
     return false;
   }
 
-  // Preserve a valid ID in protocol-error responses where possible.
+  String idStorage;
   const char *id = nullptr;
   if (isValidId(request["id"])) {
-    id = request["id"].as<const char *>();
+    idStorage = request["id"].as<const char *>();
+    id = idStorage.c_str();
   }
 
   if (!request.is<JsonObject>()) {
@@ -84,11 +113,26 @@ bool handleLine(const String &line, String &responseLine) {
   response["protocol"] = PROTOCOL_VERSION;
   response["id"] = id;
   response["status"] = "ok";
-
   JsonObject data = response["data"].to<JsonObject>();
 
   if (strcmp(command, "PING") == 0) {
     data["pong"] = true;
+  } else if (strcmp(command, "HELLO") == 0) {
+    addIdentity(data, deviceStatus);
+  } else if (strcmp(command, "GET_INFO") == 0) {
+    addIdentity(data, deviceStatus);
+  } else if (strcmp(command, "GET_STATUS") == 0) {
+    data["oled"] = deviceStatus.oledReady ? "ok" : "error";
+    data["r503"] = deviceStatus.sensorReady ? "ok" : "error";
+    data["display"] = deviceStatus.displayAwake ? "awake" : "sleep";
+    if (deviceStatus.fingerStateKnown) {
+      data["finger_present"] = deviceStatus.fingerPresent;
+    } else {
+      data["finger_present"] = nullptr;
+    }
+    data["wakeup_gpio6"] = deviceStatus.wakeupPinLow ? "low" : "high";
+  } else if (strcmp(command, "GET_CAPABILITIES") == 0) {
+    addCapabilities(data);
   } else {
     response["status"] = "error";
     data["code"] = "UNKNOWN_COMMAND";
