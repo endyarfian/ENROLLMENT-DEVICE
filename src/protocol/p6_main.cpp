@@ -1,5 +1,5 @@
 // A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules live in P6.1-A through P6.2-A directories.
+// Stage-specific modules live in P6.1-A through P6.2-B directories.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -13,14 +13,12 @@
 #include "P6.1-B-handshake-status/session_manager.h"
 #include "P6.1-C-events/device_event_manager.h"
 #include "P6.2-A-template-count/template_count_service.h"
+#include "P6.2-B-template-slot/template_slot_service.h"
 
 namespace {
-
 HardwareSerial FingerSerial(1);
 Adafruit_Fingerprint finger(&FingerSerial);
-Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT,
-                      &Wire, -1);
-
+Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT, &Wire, -1);
 AtomicProtocol::JsonLineTransport transport(Serial);
 AtomicProtocol::SessionManager session;
 AtomicProtocol::DeviceEventManager events;
@@ -29,7 +27,7 @@ uint32_t lastFingerPollAt = 0;
 constexpr uint32_t FINGER_POLL_INTERVAL_MS = 150;
 
 AtomicProtocol::DeviceStatus deviceStatus = {
-    false, false, false, false, false, false, false, 0
+    false, false, false, false, false, false, false, 0, false, 0, false
 };
 
 void emitError(const char *code) {
@@ -39,7 +37,6 @@ void emitError(const char *code) {
   response["id"] = nullptr;
   response["status"] = "error";
   response["data"]["code"] = code;
-
   String line;
   serializeJson(response, line);
   Serial.println(line);
@@ -47,21 +44,16 @@ void emitError(const char *code) {
 
 void processReceivedLine(const String &line) {
   if (line.length() == 0) return;
-
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
 
-  AtomicProtocol::refreshTemplateCountForRequest(
-      line, finger, deviceStatus);
+  AtomicProtocol::refreshTemplateCountForRequest(line, finger, deviceStatus);
+  AtomicProtocol::refreshTemplateSlotForRequest(line, finger, deviceStatus);
 
   String response;
   response.reserve(512);
   AtomicProtocol::handleLine(line, response, deviceStatus);
-  if (response.length() > 0) {
-    Serial.println(response);
-  }
+  if (response.length() > 0) Serial.println(response);
 
-  // Activate the session only when a valid HELLO receives a matching
-  // successful response. Invalid HELLO-shaped messages do not unlock events.
   if (session.activateAfterSuccessfulHello(line, response)) {
     events.serviceHandshakeEvents(deviceStatus);
   }
@@ -71,23 +63,19 @@ void pollUsbSerial() {
   String line;
   bool overlongLine = false;
   if (!transport.poll(line, overlongLine)) return;
-
   if (overlongLine) {
     emitError("INVALID_MESSAGE");
     return;
   }
-
   processReceivedLine(line);
 }
 
 void initializeHardware() {
   Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
-  deviceStatus.oledReady =
-      oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
+  deviceStatus.oledReady = oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
   deviceStatus.displayAwake = deviceStatus.oledReady;
 
-  FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
-                     Pins::R503_RX, Pins::R503_TX);
+  FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1, Pins::R503_RX, Pins::R503_TX);
   finger.begin(HardwareConfig::R503_BAUD);
   deviceStatus.sensorReady = finger.verifyPassword();
 
@@ -106,15 +94,14 @@ void initializeHardware() {
   }
 }
 
-// getImage() checks only the temporary image buffer. It does not access
-// stored templates and does not create, search, load, store, or delete them.
+// getImage() only checks the temporary image buffer. It does not access stored
+// templates and does not create, search, load, store, or delete them.
 void pollFingerPresence() {
   if (!deviceStatus.sensorReady) {
     deviceStatus.fingerStateKnown = false;
     events.updateFingerPresence(false, false, session.isActive());
     return;
   }
-
   const uint32_t now = millis();
   if (now - lastFingerPollAt < FINGER_POLL_INTERVAL_MS) return;
   lastFingerPollAt = now;
@@ -125,24 +112,17 @@ void pollFingerPresence() {
     events.updateFingerPresence(false, false, session.isActive());
     return;
   }
-
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
-
   events.updateFingerPresence(currentPresent, true, session.isActive());
 }
-
 } // namespace
 
 void setup() {
   Serial.begin(HardwareConfig::USB_BAUD);
-
   const uint32_t startedAt = millis();
-  while (!Serial && (millis() - startedAt) < 8000UL) {
-    delay(10);
-  }
-
+  while (!Serial && (millis() - startedAt) < 8000UL) delay(10);
   initializeHardware();
 }
 
