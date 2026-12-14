@@ -17,6 +17,9 @@ struct DeviceStatus {
   bool wakeupPinLow;
   bool templateCountKnown;
   uint16_t templateCount;
+  bool templateSlotKnown;
+  uint16_t templateSlot;
+  bool templateSlotOccupied;
 };
 
 } // namespace AtomicProtocol
