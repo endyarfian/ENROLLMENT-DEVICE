@@ -42,11 +42,12 @@ void makeError(const char *id, const char *code, String &out,
 }
 
 void makeTransferError(const char *id, const char *reason,
-                       uint8_t packetIndex, const PacketDiagnostics &diag,
-                       String &out) {
+                       uint8_t packetIndex, uint16_t expectedPacketDataSize,
+                       const PacketDiagnostics &diag, String &out) {
   JsonDocument data;
   data["code"] = "TEMPLATE_TRANSFER_INVALID";
   data["failure_stage"] = reason;
+  data["expected_packet_data_size"] = expectedPacketDataSize;
   data["packet_index"] = packetIndex;
   data["packet_type"] = diag.type;
   data["packet_length"] = diag.length;
@@ -317,7 +318,8 @@ bool handleTemplateExport(const String &line, String &responseLine,
       failedPacket, diag);
   if (failure != nullptr) {
     drainSensorStream(sensorSerial);
-    makeTransferError(id, failure, failedPacket, diag, responseLine);
+    makeTransferError(id, failure, failedPacket, packetPayloadSize, diag,
+                      responseLine);
     return true;
   }
 
