@@ -15,7 +15,7 @@ namespace {
 // BI-color approximation:
 // BLUE, BLUE, PURPLE, PURPLE, PURPLE, RED, RED,
 // RED, PURPLE, PURPLE, PURPLE, BLUE, then repeat.
-constexpr uint8_t LED_SPEED = 40;
+constexpr uint8_t LED_SPEED = 100; // Slower idle breathing than the previous value (40).
 constexpr uint8_t LED_FLASH_COUNT = 2;
 constexpr uint32_t IDLE_COLOR_STEP_MS = 5000UL;
 constexpr uint32_t LED_FLASH_DURATION_MS = 10000UL;
