@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Status:** Defined; P8.1 source audit in progress, hardware verification pending.  
+**Status:** P8.1 source feasibility is documented; P8.2 firmware implementation is drafted. Build and hardware verification are pending.  
 **Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
 
 ## Objective
@@ -81,3 +81,19 @@ Existing build commands:
 pio run -e p6
 pio run -e p7
 ```
+
+
+### Current P8.2 source files
+
+- `src/data-communication/p8_main.cpp`
+- `src/data-communication/protocol_handler.cpp` / `.h`
+- `src/data-communication/template_export_service.cpp` / `.h`
+- `platformio.ini` — isolated `[env:p8]`; `default_envs = p6` is unchanged.
+
+Build command to run locally after pulling:
+
+```powershell
+pio run -e p8
+```
+
+Do not upload yet. First inspect the build output and correct any compile issues; hardware upload requires explicit authorization.
