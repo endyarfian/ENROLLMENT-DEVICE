@@ -752,3 +752,15 @@ React P8.5 integration committed:
 - User explicitly reported that `tests/P8-Data-communication` did not exist. A documentation file has now been added at `tests/P8-Data-communication/P8.6-database-retrieval.md`; this establishes the folder in Git. Earlier P8.2/P8.3 test outcomes remain as recorded above; do not imply that prior test artifacts existed in that folder.
 - P8.6 read-back is API/database-only and must not interact with or mutate the R503 sensor.
 - Continue on `main`; preserve `default_envs = p6`; preserve fingerprint slots 1 and 2; no sensor writes/deletes; no firmware upload without fresh explicit approval.
+
+
+## 12M. P8.6 read-back script result and P8 responsibility boundary — 15 December 2026
+
+- User reports running the P8.6 PowerShell retrieval script and the SQL metadata query. The only supplied console result was `P8_6_RESULT: 'PASS'`.
+- The script computes retrieved byte length, CRC32 and SHA-256, then compares these against the metadata returned by the API. Record this as **read-back script PASS against API metadata**, not automatically as strict end-to-end equality against the original React pre-save digests.
+- The SQL query output was not supplied for review. Operator/template relation, 1536-byte stored length, CRC32/SHA-256 metadata, source slot and matching `ENROLLMENT_STORED` audit row therefore remain unconfirmed in reviewed evidence.
+- P8.6 final closure remains pending SQL metadata/audit review and direct comparison against original React digest values if available. Never request or accept `template_data`, Base64 or raw biometric bytes.
+- User clarified that P9 operator lifecycle/business features are outside their responsibility. Their scope is ensuring **HARDWARE and DATABASE can communicate**: R503 ↔ ESP32-C3 ↔ USB ↔ React test frontend ↔ local API ↔ XAMPP MySQL, including persistence/read-back integrity. Do not propose P9 as the next user-owned development milestone.
+- Agreed next action is P8 release verification/documentation only: reconcile README, project status, P8 index, P8.6 report and this memory; preserve evidence boundaries.
+- P8 evidence status: P8.1 PASS; P8.2 HARDWARE PASS slots 1/2; P8.3 PASS slots 1/2; P8.4 PASS for tested core workflow; P8.5 USER-CONFIRMED PASS for exercised database save; P8.6 script PASS against API metadata, final SQL/audit/original-digest confirmation pending.
+- Keep `default_envs = p6`; preserve R503 slots 1 and 2; no sensor writes/deletes; no firmware upload without fresh explicit approval. Local API is unauthenticated and localhost-only; do not expose it to LAN/public.
