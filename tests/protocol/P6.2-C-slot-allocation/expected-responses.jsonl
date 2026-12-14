@@ -1,0 +1,3 @@
+{"type":"response","protocol":"1.0","id":"p62c-001","status":"ok","data":{"available":true,"slot":2}}
+{"type":"response","protocol":"1.0","id":"p62c-002","status":"ok","data":{"slot":1,"occupied":true}}
+{"type":"response","protocol":"1.0","id":"p62c-003","status":"ok","data":{"template_count":1}}
