@@ -1,0 +1,4 @@
+{"type":"response","protocol":"1.0","id":"p62b-slot1-001","status":"ok","data":{"slot":1,"occupied":true}}
+{"type":"response","protocol":"1.0","id":"p62b-slot-empty-002","status":"ok","data":{"slot":2,"occupied":false}}
+{"type":"response","protocol":"1.0","id":"p62b-count-003","status":"ok","data":{"template_count":1}}
+{"type":"response","protocol":"1.0","id":"p62b-invalid-004","status":"error","data":{"code":"INVALID_DATA"}}
