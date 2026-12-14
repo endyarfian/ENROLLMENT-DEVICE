@@ -83,9 +83,9 @@ The pinned Adafruit Fingerprint Sensor Library 2.1.4 provides `loadModel(slot)` 
 
 An isolated P8 firmware source set has been added under `src/data-communication/`, with a dedicated `[env:p8]` in `platformio.ini`. It reuses P7 stabilization modules but excludes the P7 entry point and P7 protocol handler, leaving P7 source unchanged. P6 remains the default environment.
 
-The initial `EXPORT_TEMPLATE` command requests a slot, uses `loadModel(slot)` + `getModel()`, expects two 256-byte payload packets (DATA then END_DATA), validates packet header, length and sensor checksum, and returns one JSON Lines response with Base64 template bytes, length, format marker, and CRC32. The 1024-byte response limit is checked before sending.
+The initial `EXPORT_TEMPLATE` command uses `loadModel(slot)` + `getModel()` and validates a two-packet 512-byte transfer. The user-reported P8 build succeeded and firmware was uploaded after explicit authorization. First hardware run passed USB/session/protocol and slot-integrity checks, but exports for slots 1 and 2 both returned `TEMPLATE_TRANSFER_INVALID`.
 
-**This code has not been compiled or tested on hardware.** The expected packet types/order, response size, and actual R503 behavior remain unverified. Do not upload until a successful P8 build and explicit user authorization.
+A diagnostic parser revision now reports failure stage, packet index/type/length, header scan count, body byte count, and checksum values without exposing biometric payload. It adds bounded `EF01` marker scanning. The actual failure cause is not yet known. Rebuild and hardware re-test are pending; no claim of successful template export is made.
 
 ### P8 stages
 
