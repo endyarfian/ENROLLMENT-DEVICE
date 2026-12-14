@@ -16,15 +16,15 @@ namespace {
 // BLUE, BLUE, PURPLE, PURPLE, PURPLE, RED, RED,
 // RED, PURPLE, PURPLE, PURPLE, BLUE, then repeat.
 constexpr uint8_t IDLE_LED_SPEED = 200;
-constexpr uint8_t IDLE_BREATHING_COUNT = 2;
+constexpr uint8_t IDLE_BREATHING_COUNT = 0; // 0 = repeat continuously until the next LED command.
 constexpr uint8_t FEEDBACK_LED_SPEED = 40; // Preserve success/failure flash behavior.
 constexpr uint8_t LED_FLASH_COUNT = 2;
 
-// R503 documentation specifies a minimum 5-second breathing cycle.
-// Allow two complete cycles before issuing the next color command.
+// Keep each selected color for approximately two 5-second breathing cycles.
+// The sensor itself repeats the breathing effect continuously during this time.
 constexpr uint32_t IDLE_BREATHING_CYCLE_MS = 5000UL;
 constexpr uint32_t IDLE_COLOR_STEP_MS =
-    IDLE_BREATHING_CYCLE_MS * IDLE_BREATHING_COUNT;
+    IDLE_BREATHING_CYCLE_MS * 2UL;
 constexpr uint32_t LED_FLASH_DURATION_MS = 10000UL;
 
 constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
