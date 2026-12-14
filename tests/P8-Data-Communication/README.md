@@ -18,8 +18,8 @@ The current P8 scope is template export, host receipt, local database persistenc
 - Front-End: React + Vite + TypeScript using Web Serial.
 - Backend: local Node.js + TypeScript REST API.
 - Database: MySQL/MariaDB running under XAMPP.
-- React must not connect directly to PostgreSQL; all database access goes through the local API.
-- Firmware communicates over USB only; it does not connect directly to PostgreSQL, Supabase, or the internet.
+- React must not connect directly to MySQL/MariaDB; all database access goes through the local API.
+- Firmware communicates over USB only; it does not connect directly to MySQL/MariaDB, Supabase, or the internet.
 - Local USB operation does not require backend registration. \`device_id: null\` is valid.
 - Supabase production, Tauri, SQLite offline cache, Vercel, MQTT, Fleet Device import, whitelist assignment, and vehicle tests are outside P8.
 
@@ -82,9 +82,9 @@ Current source includes:
 
 **Not yet verified:** \`npm install\`, \`npm run build\`, browser connection, and hardware export using this React application. Operator metadata is currently local UI state and is not sent to a backend.
 
-### P8.5 — Local API and PostgreSQL
+### P8.5 — Local API and MySQL/MariaDB
 
-Planned local Node.js + TypeScript REST API connected to PostgreSQL under Laragon. Store template binary as \`BYTEA\`, with operator/template metadata and an enrollment/export audit record. Use parameterized SQL, input validation, transactions and backend-only environment credentials. Ordinary list/detail responses must not expose template bytes.
+Planned local Node.js + TypeScript REST API connected to MySQL/MariaDB under XAMPP. Store template binary as \`BYTEA\`, with operator/template metadata and an enrollment/export audit record. Use parameterized SQL, input validation, transactions and backend-only environment credentials. Ordinary list/detail responses must not expose template bytes.
 
 ### P8.6 — End-to-End Test
 
