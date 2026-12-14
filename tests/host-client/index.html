@@ -13,7 +13,8 @@
     button:disabled { opacity:.4; cursor:not-allowed; }
     .danger { background:#813d45; } .status { font-weight:650; }
     #log { height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b1017; padding:12px; border-radius:8px; font:12px/1.5 ui-monospace,Consolas,monospace; }
-    .ok { color:#7de0a2; } .err { color:#ff9292; }\n    .note { color:#e8c878; }
+    .ok { color:#7de0a2; } .err { color:#ff9292; }
+    .note { color:#e8c878; }
   </style>
 </head>
 <body>
@@ -104,7 +105,11 @@
       return;
     }
     if (message.type === "response") {
-      const safeMessage = JSON.parse(JSON.stringify(message));\n      if (safeMessage.data && safeMessage.data.template_base64) {\n        safeMessage.data.template_base64 = "[REDACTED: biometric payload]";\n      }\n      log("RX", safeMessage, message.status === "ok" ? "ok" : "err");
+      const safeMessage = JSON.parse(JSON.stringify(message));
+      if (safeMessage.data && safeMessage.data.template_base64) {
+        safeMessage.data.template_base64 = "[REDACTED: biometric payload]";
+      }
+      log("RX", safeMessage, message.status === "ok" ? "ok" : "err");
       const waiter = pending.get(message.id);
       if (waiter) {
         pending.delete(message.id);
@@ -174,11 +179,14 @@
       readableClosed.catch(e => log("PORT STREAM", e.message, "err"));
       const hello = await sendCommand("HELLO", {}, 5000);
       if (hello.status === "ok") {
+        sessionReady = true;
         const d = hello.data || {};
         $("device").textContent = "Device: " + (d.device_type || "unknown") +
           " · " + (d.hardware || "unknown") + " · FW " + (d.firmware_version || "unknown");
         log("HANDSHAKE PASS", d, "ok");
+        document.querySelectorAll("[data-command], [data-export-slot]").forEach(b => b.disabled = false);
       } else {
+        sessionReady = false;
         log("HANDSHAKE FAILED", hello, "err");
       }
     } catch (e) {
@@ -187,6 +195,7 @@
     }
   }
   async function disconnect(closePort = true) {
+    sessionReady = false;
     setConnected(false);
     for (const [id, waiter] of pending) {
       clearTimeout(waiter.timer);
@@ -262,10 +271,14 @@
       button.disabled = !connected || !sessionReady;
     }
   }
-\n  $("connect").addEventListener("click", connect);
+
+  $("connect").addEventListener("click", connect);
   $("disconnect").addEventListener("click", () => disconnect());
   $("clear").addEventListener("click", () => $("log").replaceChildren());
-  document.querySelectorAll("[data-export-slot]").forEach(button => {\n    button.addEventListener("click", () => exportTemplate(Number(button.dataset.exportSlot), button));\n  });\n  document.querySelectorAll("[data-command]").forEach(button => {
+  document.querySelectorAll("[data-export-slot]").forEach(button => {
+    button.addEventListener("click", () => exportTemplate(Number(button.dataset.exportSlot), button));
+  });
+  document.querySelectorAll("[data-command]").forEach(button => {
     button.addEventListener("click", async () => {
       const command = button.dataset.command;
       const data = button.dataset.slot ? { slot:Number(button.dataset.slot) } : {};
