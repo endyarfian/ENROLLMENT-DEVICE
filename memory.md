@@ -710,3 +710,30 @@ React P8.5 integration committed:
 - Follow-up correctness fix: the React API save handler uses `template.metadata.slot` from the verified export result rather than the current slot dropdown selection, preventing a UI selection change after export from misattributing the biometric template source slot.
 - P8.5 integration source commit sequence: API client `16077136cc2b810e7d708129ff5fc12abcf59c67`; Vite env typing `7c6878870416feb8876cedc89f4468231684c5d5`; React integration `355278086274448998b24526eec76b0ced82a1d9`; verified source-slot fix `0f3dab8a89d799dbb4c2852af5f3f015f03a78e8`.
 - Current next user action: pull latest `main`, run `npm run build` in `apps/enrollment-web`, then test one explicit save from an occupied R503 slot to the local API. Confirm the row metadata in phpMyAdmin without selecting/displaying `template_data`. Then perform P8.6 retrieval and compare exact length, CRC32 and SHA-256.
+
+
+## 12L. P8.5 React-to-XAMPP-MySQL persistence confirmed; P8 test folders completed — 15 December 2026
+
+**New user-confirmed milestone:**
+- React frontend successfully reached the local Enrollment API after resolving CORS.
+- Root cause was origin mismatch: Vite was served at `http://127.0.0.1:5173`, while backend default CORS allowed only `http://localhost:5173`.
+- User added/updated local `apps/enrollment-api/.env`:
+  `WEB_ORIGIN=http://127.0.0.1:5173,http://localhost:5173`.
+- Backend was restarted and the React save workflow then succeeded.
+- User explicitly confirmed that enrollment data/template was successfully entered/saved in the XAMPP MySQL database.
+- P8.5 is therefore **PASS for the exercised database-save workflow**. Do not overstate this as a verified read-back round-trip: P8.6 remains pending until retrieved bytes are checked for exact 1536-byte length and matching CRC32 + SHA-256.
+- Earlier user-supplied backend checks remain valid: TypeScript typecheck PASS, build PASS, and `GET /health` returned `status=ok`, `database=connected`.
+- API is unauthenticated and must remain bound to localhost; do not expose it to LAN/public networks.
+
+**P8 documentation folder structure on GitHub `main`:**
+- Canonical directory spelling is `tests/P8-Data-Communication/` (capital C in Communication).
+- The parent directory and P8.1/P8.4 reports existed, but P8.2 and P8.3 individual report directories were absent. Added:
+  - `P8.2-firmware-template-export/README.md`
+  - `P8.3-host-client-transfer/README.md`
+  - `P8.5-local-api-mysql/README.md`
+  - `P8.6-end-to-end-persistence/README.md`
+- Updated parent P8 README with corrected milestone numbering, status table, links and XAMPP/MySQL architecture. P8.2 = firmware export; P8.3 = HTML Host Test Client; P8.4 = React frontend; P8.5 = local API + MySQL save; P8.6 = database retrieval/integrity.
+- Root README and `docs/project-status.md` must reflect MySQL/XAMPP (not stale PostgreSQL/Laragon wording) and the new status. Keep `default_envs = p6`, preserve R503 slots 1 and 2, and avoid sensor writes/deletes.
+- P8.2 evidence: both slots exported as 1536 bytes, 12 sensor packets at 128-byte payload, four 384-byte chunks; CRC32 slot1 `0xFDF00704`, slot2 `0x565EAE98`; END released cache for both.
+- P8.3 evidence: host harness reassembled both 1536-byte templates and CRC32 passed; payload redacted.
+- P8.4 remains PASS for tested core React export workflow; not a cross-browser compatibility claim.
