@@ -2,39 +2,50 @@
 
 ## Purpose
 
-Verify the R503's built-in bi-color Aura LED feedback while exercising the
-P6 protocol. This milestone is visual feedback only and must not modify
-persistent fingerprint templates.
+Verify the R503 Aura LED feedback while exercising the P6 protocol. This
+milestone is visual feedback only and must not modify persistent templates.
+
+## Idle color sequence
+
+The standard R503 Aura LED exposes discrete red, blue, and purple color
+indices. Idle uses this repeating order:
+
+**Blue -> Purple -> Red -> Purple -> Blue -> ...**
+
+Each color uses the sensor's gradual-on effect, followed by gradual-off before
+the next color is gradually turned on. This creates a soft fade-through-dark
+transition. It is not a true continuous RGB crossfade: the standard Aura
+command selects one discrete color index at a time and does not expose
+independent RGB/PWM channels.
+
+The firmware schedules each gradual phase using a 5-second interval. Actual
+fade timing is controlled by the sensor firmware and must be confirmed on the
+physical module.
 
 ## Expected behavior
 
 | Device state/result | R503 LED behavior |
 |---|---|
-| Idle, no finger present | Breathing blue, then breathing red; alternate every 5 seconds |
+| Idle, no finger present | Gradual blue -> purple -> red -> purple -> blue loop |
 | Finger detected | Solid blue |
 | Successful enrollment command/capture | Two blue flashes |
 | Failed enrollment command/capture | Two red flashes |
 | ENROLL_CANCEL response | Two red flashes |
 | End of transient feedback, finger still present | Return to solid blue |
-| End of transient feedback, no finger present | Resume alternating idle breathing |
-
-The implementation uses the R503 Aura LED instruction (0x35) through
-Adafruit_Fingerprint::LEDcontrol(control, speed, color, count). The standard
-R503 bi-color ring supports red, blue, and purple. The implementation uses
-only red and blue.
+| End of transient feedback, no finger present | Restart idle sequence at blue |
 
 ## Hardware test procedure
 
 1. Upload the P6 firmware with this module enabled.
 2. Open USB CDC Serial Monitor at 115200 baud.
-3. After hardware initialization, observe idle breathing blue/red alternation.
+3. Observe the idle sequence for at least one complete blue-purple-red-purple cycle.
 4. Touch the sensor and verify steady blue.
 5. Run ENROLL_PREPARE and capture commands; successful responses should trigger
    two blue flashes.
 6. Trigger a safe rejected enrollment command, such as capture without a
    prepared session; verify two red flashes.
 7. Run ENROLL_CANCEL; verify two red flashes.
-8. Remove the finger and verify idle breathing resumes.
+8. Remove the finger and verify the idle sequence restarts at blue.
 
 ## Safety
 
@@ -46,7 +57,7 @@ only red and blue.
 
 ## Notes
 
-The LED pattern timing is controlled by the sensor. The firmware alternates
-the idle breathing color every 5 seconds and uses two flashes for transient
-success/failure indications. If the module rejects Aura LED control, verify
-the exact R503 hardware variant and firmware before changing the protocol.
+The Aura LED command is instruction 0x35. Standard R503 documentation lists
+breathing, flashing, always-on, always-off, gradual-on, and gradual-off modes,
+with red, blue, and purple color indices. Verify actual support and timing on
+the user's module before treating the effect as a hardware pass.
