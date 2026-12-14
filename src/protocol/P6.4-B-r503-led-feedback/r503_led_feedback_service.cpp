@@ -9,7 +9,7 @@ constexpr uint8_t AURA_LED_GRADUAL_OFF = 0x06;
 constexpr uint8_t AURA_LED_ALWAYS_OFF = 0x04;
 
 constexpr uint8_t IDLE_LED_SPEED = 255; // R503 protocol maximum (0-255).
-constexpr uint8_t FEEDBACK_LED_SPEED = 200;
+constexpr uint8_t FEEDBACK_LED_SPEED = 20;
 constexpr uint8_t LED_FLASH_COUNT = 0; // 0 = repeat continuously until interrupted.
 
 // R503 gradual transition duration: 10 ms * speed.
