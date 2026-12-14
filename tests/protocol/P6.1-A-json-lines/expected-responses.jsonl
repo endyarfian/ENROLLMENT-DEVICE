@@ -1,0 +1,2 @@
+{"type":"response","protocol":"1.0","id":"p61a-ping-001","status":"ok","data":{"pong":true}}
+{"type":"response","protocol":"1.0","id":"p61a-unknown-002","status":"error","data":{"code":"UNKNOWN_COMMAND"}}
