@@ -62,6 +62,7 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
     transientFeedbackActive = false;
     if (fingerIsPresent) {
       setTouchBlue(finger);
+      touchLedActive = true;
     } else {
       setIdleBreathing(finger, now);
     }
