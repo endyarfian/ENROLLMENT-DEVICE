@@ -1,5 +1,5 @@
-// A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules are coordinated here across P6.1-A through P6.4-B milestones.
+// A.T.O.M. Enrollment Protocol - P7 stabilization firmware entry point.
+// P6 protocol modules are coordinated here with P7 stabilization changes.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -159,7 +159,7 @@ void initializeHardware() {
     oled.setTextSize(1);
     oled.setCursor(0, 0);
     oled.println("A.T.O.M. Enrollment");
-    oled.println("Protocol P6");
+    oled.println("Protocol P7");
     oled.println(deviceStatus.sensorReady ? "R503: READY" : "R503: ERROR");
     oled.display();
   }
