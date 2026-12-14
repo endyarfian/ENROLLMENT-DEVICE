@@ -26,7 +26,7 @@ After the P6.5 enrollment cancellation and connection-recovery tests, the user s
 | Slot 3 | Empty |
 | Next available slot | 3 |
 
-This state is a snapshot from the supplied test logs. Preserve slots 1 and 2; do not commit a new enrollment or erase data during cleanup.
+This is the latest known snapshot from supplied test logs, not a claim that the sensor has been re-read during P7. Preserve slots 1 and 2; do not commit a new enrollment or erase data during regression.
 
 ## P6 validation summary
 
@@ -52,36 +52,27 @@ This state is a snapshot from the supplied test logs. Preserve slots 1 and 2; do
 
 At initial USB connection, the ESP32-C3 ROM banner `ESP-ROM:esp32c3-api1-20210207` was sometimes classified by the browser client as invalid JSON. The subsequent HELLO response and protocol session succeeded. Treat the ROM banner as boot text, not a protocol JSON message.
 
-## Release readiness
+## P7 stabilization and build status
 
-**Not yet a production release.** The next planned milestone is P7 firmware stabilization and release preparation:
-- source and module audit;
-- protocol and enrollment-state safety review;
-- error handling and recovery review;
-- production configuration/identity review;
-- release build and regression test evidence.
-
-No P7 firmware changes, release build, or upload are recorded here.
-
-## Repository cleanup checkpoint
-
-- R1 repository structure audit: completed; existing source/test separation retained.
-- R2 README and hardware/development documentation: completed.
-- R3 project status and test history documentation: completed; legacy handoff notes preserved with a current-state addendum.
-- R4 source directory cleanup: reviewed, but no source files moved or deleted. Root-level `src/main.cpp` is excluded by all current PlatformIO source filters and is retained pending a deliberate legacy-source decision.
-- R5 repository hygiene/configuration: `.gitignore` added and PlatformIO default environment changed to `p6`; P0–P5 environments remain selectable.
-- R6 build verification: pending local PlatformIO output. No build or upload was run as part of these GitHub documentation/configuration commits.
-
-
-## P7 stabilization update — 14 December 2026
-
-The earlier release-readiness section above records the state before P7 work began. Current P7 progress is tracked in [P7 stabilization status](../tests/P7-Firmware-Stabilization/README.md).
+P7 is a stabilization track for the existing P6 firmware, not a feature-development release. See [P7 stabilization status](../tests/P7-Firmware-Stabilization/README.md) and the individual phase reports.
 
 - P7.1–P7.5 static source/configuration audits have been performed; see the individual phase reports.
 - P7.4 R503 recovery/LED diagnostic changes and the P7.5 pinned PlatformIO configuration are in `main`.
-- User-supplied builds for the P7.4 source passed for both `p7` and `p6`. The newer P7.5 dependency-pinned configuration still requires fresh P6/P7 builds.
-- No P7 firmware upload or P7 hardware regression is recorded.
-- P7.5 leaves firmware identity at `1.0.0-dev` and `device_id: null` pending an approved device-ID provisioning and release-version policy.
+- On 2026-12-14, the user pulled commit `3f42065` and successfully built both environments with the pinned dependencies:
+  - P6: SUCCESS, 70.224 s; RAM 15,884 B (4.8%); flash 389,595 B (29.7%).
+  - P7: SUCCESS, 72.977 s; RAM 15,884 B (4.8%); flash 390,419 B (29.8%).
+- Build logs show P6 compiling `src/protocol/` and P7 compiling `src/firmware-stabilization/`.
+- P7.5 pinned-configuration build verification: PASS.
+- P7.6 release build verification: PASS for compile/image generation only.
+- No P7 firmware upload or P7 hardware regression is recorded. P7.7 remains pending explicit upload authorization and hardware test.
+- Production firmware identity remains `1.0.0-dev` and `device_id: null` pending an approved device-ID provisioning and release-version policy.
 - PlatformIO remains `default_envs = p6`.
 
-The latest known fingerprint database snapshot remains the P6.5 read-only result above: count 2, slots 1 and 2 occupied, slot 3 empty. Preserve slots 1 and 2.
+## Release gates
+
+1. Complete P7.7 hardware regression after explicit user authorization to upload P7 firmware.
+2. Verify USB CDC/HELLO/session lifecycle, read-only template inspection, finger events, OLED/R503 readiness and recovery.
+3. Recheck template count and slots 1–2 after testing; no persistent enrollment, overwrite, delete, or database clear.
+4. Approve production device-ID provisioning and firmware version/build metadata policy before production release.
+
+Successful compilation is not hardware validation or production release approval.
