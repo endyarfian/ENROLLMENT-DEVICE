@@ -311,3 +311,59 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 - P5 hardware result: PASS for the tested simulation flow, touch detection, sleep/wake, USB responsiveness, and template preservation.
 - Build/upload: not separately recorded as distinct PlatformIO output.
 - Not included in P5 PASS: actual dashboard Web Serial integration, server communication, biometric transfer/encryption, random idle character animation, and love/angry animation assets.
+
+
+---
+
+## 11. Current repository state addendum — 14 December 2026
+
+This addendum supersedes earlier Enrolment Device status notes where they describe P0–P5 as the latest active firmware or describe the fingerprint database as containing only one template.
+
+### Active firmware and PlatformIO
+
+- Active firmware source: `src/protocol/` (P6).
+- Active PlatformIO environment: `p6`.
+- Repository `platformio.ini` now sets `default_envs = p6`. Historical environments `p0` through `p5` remain available and retain their source filters.
+- The device reports firmware identity `1.0.0-dev`; this is not a production release.
+- Use `pio run -e p6` explicitly when building the active firmware.
+
+### Latest verified sensor state
+
+After P6.5-D enrollment preparation/capture/cancel and P6.5-E USB reconnect, the user supplied read-only verification:
+- Template count: 2.
+- Slot 1: occupied.
+- Slot 2: occupied.
+- Slot 3: empty.
+- Next available slot: 3.
+
+Do not use ENROLL_COMMIT, deleteModel(), emptyDatabase(), or any database-clear operation without explicit authorization. P6.5-D did not send ENROLL_COMMIT.
+
+### P6.5 host integration results
+
+- A — Web Serial connection and HELLO handshake: FULL PASS.
+- B — PING, INFO, STATUS, CAPABILITIES, template count, slot inspection, next-slot discovery: FULL PASS.
+- C — DEVICE_READY, FINGER_DETECTED, FINGER_REMOVED: FULL PASS, with repeated finger-presence cycles.
+- D — ENROLL_PREPARE, CAPTURE_FIRST, CAPTURE_SECOND, ENROLL_CANCEL: FULL PASS. Both captures reported persistent=false; cancel returned cancelled=true.
+- E — USB disconnect/reconnect, HELLO, DEVICE_READY, PING, GET_INFO: FULL PASS.
+- Final template integrity verification confirmed count 2, slots 1 and 2 occupied, slot 3 empty, next slot 3.
+- Initial ESP32-C3 ROM boot text may appear as INVALID JSON in the browser log. The subsequent valid HELLO response is the protocol handshake; ROM text is not a JSON Lines message.
+
+### Repository cleanup progress
+
+- README refreshed to describe P6 as the active firmware and P0–P5 as retained historical test environments.
+- Added hardware baseline, development workflow, project status, and test history documents under `docs/`.
+- Added P6.5 host integration test procedure under `tests/protocol/P6.5-host-integration/`.
+- Updated test-suite indexes and protocol test documentation.
+- Added `.gitignore` for PlatformIO build output and local temporary artifacts.
+- Changed PlatformIO default environment from `p0` to `p6`; explicit historical environments remain available.
+- Host Test Client explanatory text clarified to distinguish read-only query buttons from the separate non-persistent enrollment workflow.
+- No firmware source behavior was changed as part of this documentation/configuration cleanup.
+- Build verification after the PlatformIO default change is still pending; do not treat this cleanup as build-verified until the user runs the build or a build tool reports success.
+
+### Next repository cleanup actions
+
+1. Review and reconcile the older handoff notes in this file against the current P6 state; preserve useful P0–P5 history.
+2. Audit root-level `src/main.cpp` and all PlatformIO source filters before deciding whether it is obsolete or should be retained as an explicitly documented legacy entry point.
+3. Review test-report template and test-plan consistency.
+4. Run local P6 build and historical environment build checks where needed.
+5. Only after verification, begin P7 source stabilization.
