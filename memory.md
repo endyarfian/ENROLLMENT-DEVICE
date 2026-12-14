@@ -407,3 +407,14 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 - `tests/P8-Data-Communication/P8.1-template-export-feasibility/README.md`
 - `docs/project-status.md`, root `README.md`, and this `memory.md` were updated.
 - Next: perform P8.1 source/library audit. Separate source evidence from hardware-confirmed behavior. Do not implement firmware until the export method and transfer framing are justified.
+
+
+## 12A. P8.1 initial source-audit findings — 14 December 2026
+
+- PlatformIO pins `adafruit/Adafruit Fingerprint Sensor Library@2.1.4`.
+- Inspected upstream source at tag `2.1.4`: `Adafruit_Fingerprint::loadModel(uint16_t location)` sends LOAD for the selected slot into character buffer 1; `getModel()` sends UPLOAD for buffer 1 and the sensor streams template bytes over UART.
+- Official `examples/show_fingerprint_templates/show_fingerprint_templates.ino` at tag 2.1.4 documents two data packets, 267 bytes each, 256 payload bytes per packet, 11 framing/checksum bytes per packet, 534 raw bytes total, and 512 template payload bytes total.
+- The standard `Adafruit_Fingerprint_Packet` buffer is only 64 bytes; the official extractor reads the template stream directly from UART. P8 firmware therefore needs a dedicated bounded receiver/parser, not `getStructuredPacket()` for the full template stream.
+- The official example is not production-grade transfer code: it reads fixed byte counts/offsets and does not validate packet headers/checksums. P8 should implement strict packet parsing, checksum validation, timeout/partial-transfer handling, and bounded USB framing.
+- Source-level conclusion: feasible with custom receiver/parser. Hardware behavior on this project's R503 remains unverified; P8.1 is still open. No firmware source change, upload, or persistent sensor operation was performed.
+- Audit report: `tests/P8-Data-Communication/P8.1-template-export-feasibility/AUDIT-REPORT.md`.
