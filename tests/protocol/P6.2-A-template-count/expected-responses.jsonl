@@ -1,1 +1,2 @@
 {"type":"response","protocol":"1.0","id":"p62a-count-001","status":"ok","data":{"template_count":1}}
+{"type":"response","protocol":"1.0","id":"p62a-capabilities-002","status":"ok","data":{"commands":["HELLO","PING","GET_INFO","GET_STATUS","GET_CAPABILITIES","GET_TEMPLATE_COUNT"],"features":["usb_cdc","json_lines","oled_status","r503_status","event_protocol","finger_presence_events","template_count_read"],"fingerprint_template_read":false,"fingerprint_template_write":false,"fingerprint_template_delete":false}}
