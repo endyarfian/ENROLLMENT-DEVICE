@@ -6,11 +6,11 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 ## Current project status
 
-- **Active firmware:** P6 protocol firmware in `src/protocol/`.
-- **Latest reported firmware identity:** `1.0.0-dev`.
-- **Latest completed validation:** P6.1 through P6.5, based on the hardware logs recorded in [project status](docs/project-status.md) and [test history](docs/test-history.md).
-- **Production release:** Not yet declared. P7 stabilization, source audit, release build, and regression checks remain pending.
-- **Production enrollment write:** Supported by the firmware command set, but intentionally excluded from the Host Test Client's safe integration workflow.
+- **P6:** validated protocol baseline in `src/protocol/`.
+- **P7:** stabilization source in `src/firmware-stabilization/`; source audits and build verification are in progress.
+- **Firmware identity:** `1.0.0-dev`; device ID remains `null` pending an approved provisioning workflow.
+- **Production release:** not declared. P7.5 identity decisions, P7.6 release build, and P7.7 hardware regression remain.
+- **PlatformIO default:** `p6`. A bare `pio run` selects the P6 baseline.
 
 ## Hardware baseline
 
@@ -18,80 +18,62 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 - 0.96-inch 128×64 I²C OLED (SSD1306 assumed; address configured as `0x3C`).
 - GROW R503 fingerprint sensor, standard 3.3 V variant, WAKEUP enabled.
 - USB-C native USB CDC connection to a computer.
-- VS Code + PlatformIO, Arduino framework.
 
-See [hardware baseline](docs/hardware-baseline.md) for pinout and electrical cautions.
+See [hardware baseline](docs/hardware-baseline.md).
 
 ## Repository layout
 
 ```text
-include/                 Shared hardware configuration
-src/protocol/            Active P6 protocol firmware
-src/tests/P0-P5/         Historical, stage-specific test firmware
-src/emoji/               Bitmap assets in header files; retained for future UI work
-tests/P0-P5/             P0-P5 test plans
-tests/P6-protocol/          P6 protocol test vectors and procedures
-tests/host-client/       Browser Web Serial Host Test Client
-docs/                   Hardware, development, status, and test documentation
-memory.md               Extended project handoff notes
-platformio.ini           PlatformIO environments p0 through p6
+include/                         Shared hardware configuration
+src/protocol/                    P6 baseline firmware
+src/firmware-stabilization/      P7 stabilization firmware
+src/tests/P0-P5/                 Historical stage-specific test firmware
+src/emoji/                       Bitmap assets
+tests/P0-P5/                     Historical test plans
+tests/P6-protocol/               P6 protocol tests
+tests/P7-Firmware-Stabilization/ P7 audit and verification records
+tests/host-client/               Browser Web Serial Host Test Client
+docs/                            Hardware, development, status, test history
+platformio.ini                   P0–P7 PlatformIO environments
 ```
 
 Do not move or remove historical test firmware or emoji assets without checking their references and build filters first.
 
 ## PlatformIO environments
 
-The repository currently defines:
-
 | Environment | Source selection | Purpose |
 |---|---|---|
-| `p0`–`p5` | Matching `src/tests/Px/` folder | Historical hardware/test stages |
-| `p6` | `src/protocol/` | Active JSON Lines protocol firmware |
+| `p0`–`p5` | Matching `src/tests/Px/` folder | Historical test firmware |
+| `p6` | `src/protocol/` | Validated protocol baseline |
+| `p7` | `src/firmware-stabilization/` | Stabilization and release preparation |
 
-Build the active P6 firmware:
+Build explicitly:
 
 ```powershell
 pio run -e p6
+pio run -e p7
 ```
 
-Upload P6 only when explicitly intended and after confirming the connected board/port:
+The ESP32 platform and library versions are pinned in `platformio.ini` to the versions resolved by the recent supplied P6/P7 build logs. Re-run both builds after pulling configuration changes.
 
-```powershell
-pio run -e p6 -t upload
-```
-
-Build an individual historical test environment with `pio run -e p0` through `pio run -e p5`. P2 performs a persistent fingerprint-template write; do not run its enrollment procedure casually. See [development workflow](docs/development.md).
-
-**Current configuration note:** `platformio.ini` still defaults to `p0`. This is intentionally documented as a cleanup item; do not assume a bare `pio run` builds the active P6 firmware. Use the explicit `-e p6` command until the default is changed and verified.
+Do not upload without explicit authorization. Do not run persistent fingerprint operations during routine validation.
 
 ## Host Test Client
 
-The browser client is located at `tests/host-client/`.
-
-From the repository root in PowerShell:
+From the repository root:
 
 ```powershell
 py -m http.server 8000
 ```
 
-Open:
+Open `http://localhost:8000/tests/host-client/` in a Web Serial-capable browser. Close PlatformIO Serial Monitor first if it is holding the same COM port.
 
-```text
-http://localhost:8000/tests/host-client/
-```
+The safe client supports handshake, read-only inspection, events, and a non-committing enrollment prepare/capture/cancel flow. Do not send `ENROLL_COMMIT` during routine integration tests.
 
-Select the ESP32-C3 serial port and connect at 115200 baud. Close PlatformIO Serial Monitor first if it is holding the same COM port.
+## Fingerprint data safety
 
-The client supports protocol handshake, read-only status/template inspection, event observation, and a non-committing enrollment preparation/capture/cancel flow. It must not send `ENROLL_COMMIT` during routine integration testing. Do not add commit/delete/database-clear controls to the safe test client without a separately reviewed requirement and explicit authorization.
-
-## Safety rules
-
-- Preserve existing fingerprint templates. The latest recorded state after P6.5 was count **2**, slot 1 occupied, slot 2 occupied, and slot 3 empty.
-- Never use `ENROLL_COMMIT`, template deletion, or database-clear commands during read-only validation.
-- `ENROLL_CAPTURE_FIRST` and `ENROLL_CAPTURE_SECOND` use volatile sensor buffers; they are not a substitute for a verified commit flow.
-- Do not infer an empty slot from an unsupported sensor error. Use the implemented slot-status/allocation read commands and verify the result.
-- Keep the Enrolment Device ESP32-C3 pin mapping separate from the Fleet Device ESP32-S3 schematic.
+The latest recorded read-only state after P6.5 was count **2**, slot 1 occupied, slot 2 occupied, and slot 3 empty. Preserve slots 1 and 2. Never use template deletion or database-clear commands during routine validation.
 
 ## Not yet a production release
 
-The current P6 validation demonstrates the tested protocol and host integration paths; it does not by itself constitute a production release. Random idle character animation, love/angry animation behavior, authenticated server transfer, encrypted template packages, final production identity/configuration, and release hardening remain future work. See [project status](docs/project-status.md).
+P7 stabilization is not complete. Device ID provisioning and release version policy remain undecided. Release build verification and hardware regression must be completed and recorded before production release approval.
