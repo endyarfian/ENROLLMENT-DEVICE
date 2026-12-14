@@ -45,4 +45,8 @@ bool SessionManager::isActive() const {
   return active;
 }
 
+void SessionManager::deactivate() {
+  active = false;
+}
+
 } // namespace AtomicProtocol
