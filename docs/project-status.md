@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**P8 — Data Communication is substantially validated through P8.5.** P8.2 firmware export passed on hardware for R503 slots 1 and 2; P8.3 host transfer, P8.4 React core export, and P8.5 React-to-XAMPP-MySQL save passed for their documented test scopes. P8.6 retrieval script returned PASS for byte length and calculated hashes compared with API-returned metadata. Final P8.6 closure still requires confirming the SQL operator/template/audit relationship and, where the original React digest values are available, comparing read-back hashes directly against those pre-save values.
+**P8 — Data Communication is PASS for the exercised end-to-end scope.** P8.2 firmware export passed on hardware for R503 slots 1 and 2; P8.3 host transfer, P8.4 React core export, P8.5 React-to-XAMPP-MySQL save, and P8.6 database read-back/integrity passed for their documented test scopes. The P8.6 script returned PASS against API-returned metadata; the user's SQL query independently confirmed the operator/template relation, 1536-byte template, slot-1 CRC32, source slot and `ENROLLMENT_STORED` audit row. The full SHA-256 HEX display was truncated by phpMyAdmin, although the field is populated and the read-back script verified SHA-256 against API metadata.
 
 The user's project responsibility is the hardware-to-database communication path. Operator lifecycle, SIM policy enforcement, dashboard business workflows and fleet assignment are outside this device communication milestone.
 
@@ -65,7 +65,7 @@ P7 is stabilization of the P6 firmware, not a feature-development release. See [
 | P8.3 | HTML Host Test Client, four-chunk reassembly and CRC32 | PASS for slots 1 and 2 |
 | P8.4 | React + Vite + TypeScript Web Serial export and integrity calculation | PASS for tested core workflow |
 | P8.5 | Node.js API + XAMPP MySQL save from React | USER-CONFIRMED PASS for exercised save workflow |
-| P8.6 | Database retrieval and end-to-end integrity | Script returned PASS against API metadata; final SQL/audit and original-digest comparison pending |
+| P8.6 | Database retrieval and end-to-end integrity | PASS for exercised read-back and SQL metadata/audit checks |
 
 ### P8.2 / P8.3 evidence
 
@@ -97,12 +97,16 @@ User-supplied React browser logs confirmed USB HELLO, read-only slot inspection,
 
 The user ran the PowerShell read-back verification script and supplied `P8_6_RESULT: 'PASS'`. The script computes returned byte length, CRC32 and SHA-256 and compares them with metadata returned by the API. This proves the retrieved bytes are internally consistent with the API-returned stored metadata for the script's checks; it does **not alone** prove equality with the original pre-save React digest values.
 
-The SQL metadata-only query has not yet been supplied for review. Confirm:
-- operator and template IDs are present and correctly related;
-- template length is 1536;
-- CRC32 and SHA-256 are populated;
-- source slot is correct;
-- matching audit event is `ENROLLMENT_STORED`.
+User-supplied SQL metadata query for operator ID 1 confirms:
+- operator ID 1, operator name `paijo`;
+- template ID 1 linked by `t.operator_id = o.id`;
+- template length 1536 and format `r503-template-1536-byte-v1`;
+- stored CRC32 `FDF00704`, matching the known P8 export CRC32 for R503 slot 1 (`0xFDF00704`);
+- source slot 1;
+- matching audit event `ENROLLMENT_STORED` with a populated request UUID;
+- SHA-256 is populated in the database. phpMyAdmin truncated the displayed HEX value, so the full 64-character digest was not independently inspected in the pasted output.
+
+The pasted phpMyAdmin result truncates the SHA-256 HEX display, so its complete 64-character value is not visible in the evidence. The P8.6 retrieval script's SHA-256 PASS against API-returned metadata remains the integrity evidence for the retrieved bytes.
 
 Never select, screenshot, export or paste `template_data`. Do not paste Base64 or raw biometric bytes.
 
