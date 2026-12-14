@@ -2,62 +2,73 @@
 
 ## Purpose
 
-Verify the R503 Aura LED feedback while exercising the P6 protocol. This
-milestone is visual feedback only and must not modify persistent templates.
+Verify R503 Aura LED feedback while exercising the P6 protocol. This milestone
+is visual feedback only and must not modify persistent fingerprint templates.
 
-## Idle color sequence
+## Idle behavior — BI-color profile
 
-The standard R503 Aura LED exposes discrete red, blue, and purple color
-indices. Idle uses this repeating order:
+The target visual curve is a gradual blue/red mix:
 
-**Blue -> Purple -> Red -> Purple -> Blue -> ...**
+| Step | Target blue | Target red | BI-color approximation |
+|---:|---:|---:|---|
+| 1 | 100% | 0% | Blue |
+| 2 | 80% | 20% | Blue |
+| 3 | 60% | 40% | Purple |
+| 4 | 50% | 50% | Purple |
+| 5 | 40% | 60% | Purple |
+| 6 | 20% | 80% | Red |
+| 7 | 0% | 100% | Red |
+| 8 | 20% | 80% | Red |
+| 9 | 40% | 60% | Purple |
+| 10 | 50% | 50% | Purple |
+| 11 | 60% | 40% | Purple |
+| 12 | 80% | 20% | Blue |
+| Repeat | 100% | 0% | Blue |
 
-Each color uses the sensor's gradual-on effect, followed by gradual-off before
-the next color is gradually turned on. This creates a soft fade-through-dark
-transition. It is not a true continuous RGB crossfade: the standard Aura
-command selects one discrete color index at a time and does not expose
-independent RGB/PWM channels.
+The standard BI-color Aura command selects discrete color indices; it does not
+set independent red and blue intensity percentages. The firmware therefore
+approximates the requested curve using BLUE, PURPLE, and RED. The ratio values
+above describe the desired visual curve, not measured electrical LED output.
 
-The firmware schedules each gradual phase using a 5-second interval. Actual
-fade timing is controlled by the sensor firmware and must be confirmed on the
-physical module.
+The sensor runs its breathing effect at each selected color. Firmware advances
+one sequence step every 5 seconds. The actual breathing speed and visual blend
+are controlled by the sensor and must be checked on the physical module.
 
-## Expected behavior
+## Other LED states
 
 | Device state/result | R503 LED behavior |
 |---|---|
-| Idle, no finger present | Gradual blue -> purple -> red -> purple -> blue loop |
 | Finger detected | Solid blue |
 | Successful enrollment command/capture | Two blue flashes |
 | Failed enrollment command/capture | Two red flashes |
 | ENROLL_CANCEL response | Two red flashes |
-| End of transient feedback, finger still present | Return to solid blue |
-| End of transient feedback, no finger present | Restart idle sequence at blue |
+| Transient feedback ends, finger still present | Return to solid blue |
+| Transient feedback ends, no finger present | Restart idle sequence at blue |
 
 ## Hardware test procedure
 
-1. Upload the P6 firmware with this module enabled.
-2. Open USB CDC Serial Monitor at 115200 baud.
-3. Observe the idle sequence for at least one complete blue-purple-red-purple cycle.
-4. Touch the sensor and verify steady blue.
-5. Run ENROLL_PREPARE and capture commands; successful responses should trigger
-   two blue flashes.
-6. Trigger a safe rejected enrollment command, such as capture without a
-   prepared session; verify two red flashes.
-7. Run ENROLL_CANCEL; verify two red flashes.
-8. Remove the finger and verify the idle sequence restarts at blue.
+1. Pull the latest main branch and build/upload environment p6.
+2. Observe at least one complete idle cycle (approximately 60 seconds).
+3. Confirm the BI-color sensor shows blue-dominant, purple, and red-dominant
+   phases in the documented order, without an intentional all-off transition.
+4. Touch the sensor and verify solid blue.
+5. Remove the finger and verify the idle sequence restarts at blue.
+6. Run ENROLL_PREPARE and successful capture commands; verify two blue flashes.
+7. Trigger a safe rejected enrollment command (capture without preparation);
+   verify two red flashes.
+8. Run ENROLL_CANCEL; verify two red flashes.
 
 ## Safety
 
-- LED commands use the sensor UART but do not access the template database.
+- LED commands do not read, create, store, load, search, or delete templates.
 - Do not run ENROLL_COMMIT as part of this LED-only test.
 - Do not delete templates or clear the database.
 - Preserve occupied slots 1 and 2; slot 3 must remain empty.
-- Verify template count remains 2 after the test.
+- Verify template count remains 2 after testing.
 
-## Notes
+## RGB model
 
-The Aura LED command is instruction 0x35. Standard R503 documentation lists
-breathing, flashing, always-on, always-off, gradual-on, and gradual-off modes,
-with red, blue, and purple color indices. Verify actual support and timing on
-the user's module before treating the effect as a hardware pass.
+The RGB sensor model is not configured by this BI-color profile. A separate
+RGB profile may later implement the same target percentage curve if its
+documented LED command supports independent channel intensity control.
+Do not assume that the standard R503 Aura command provides RGB mixing.
