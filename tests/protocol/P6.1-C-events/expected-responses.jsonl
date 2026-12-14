@@ -1,0 +1,4 @@
+{"type":"response","protocol":"1.0","id":"p61c-hello-001","status":"ok","data":{"device_type":"ATOMIC_ENROLLMENT_DEVICE","device_id":null,"firmware_version":"1.0.0-dev","protocol_version":"1.0","hardware":"ESP32-C3","state":"ready"}}
+{"type":"event","protocol":"1.0","event":"DEVICE_READY","data":{}}
+{"type":"event","protocol":"1.0","event":"FINGER_DETECTED","data":{"finger_present":true}}
+{"type":"event","protocol":"1.0","event":"FINGER_REMOVED","data":{"finger_present":false}}
