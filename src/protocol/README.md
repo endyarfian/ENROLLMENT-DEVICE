@@ -21,9 +21,12 @@ src/protocol/
 ├── P6.3-A-enrollment-preparation/
 │   ├── enrollment_preparation_service.h
 │   └── enrollment_preparation_service.cpp
-└── P6.3-B-fingerprint-capture/
-    ├── fingerprint_capture_service.h
-    └── fingerprint_capture_service.cpp
+├── P6.3-B-fingerprint-capture/
+│   ├── fingerprint_capture_service.h
+│   └── fingerprint_capture_service.cpp
+└── P6.3-C-template-enrollment/
+    ├── template_enrollment_service.h
+    └── template_enrollment_service.cpp
 ```
 
 ## Responsibility by milestone
@@ -38,6 +41,7 @@ src/protocol/
 | P6.2-C | Read-only discovery of first available slot |
 | P6.3-A | In-RAM enrollment preparation and cancellation; no biometric write |
 | P6.3-B | Two image captures and image-to-feature conversion into volatile buffers; no model creation or template write |
+| P6.3-C | Create a model from both buffers and store only into the re-verified prepared empty slot |
 | Common handler | Validate protocol envelopes and handle common commands |
 | p6_main.cpp | Hardware initialization and module coordination; sole setup()/loop() |
 
