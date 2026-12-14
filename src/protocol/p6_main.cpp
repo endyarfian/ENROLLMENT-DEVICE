@@ -1,5 +1,5 @@
 // A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules live in P6.1-A through P6.3-A directories.
+// Stage-specific modules live in P6.1-A through P6.3-B directories.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -74,7 +74,7 @@ void processReceivedLine(const String &line) {
 
   const bool captureCommand =
       AtomicProtocol::handleFingerprintCapture(
-          line, response, finger, session.isActive());
+          line, response, finger, deviceStatus, session.isActive());
 
   if (!enrollmentCommand && !captureCommand) {
     AtomicProtocol::handleLine(line, response, deviceStatus);
