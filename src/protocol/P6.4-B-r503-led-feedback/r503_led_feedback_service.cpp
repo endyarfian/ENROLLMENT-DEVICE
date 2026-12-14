@@ -15,6 +15,7 @@ constexpr uint8_t COLOR_BLUE = FINGERPRINT_LED_BLUE;
 bool initialized = false;
 bool fingerIsPresent = false;
 bool transientFeedbackActive = false;
+bool touchLedActive = false;
 uint8_t idleColor = COLOR_BLUE;
 uint32_t transientFeedbackUntil = 0;
 uint32_t nextIdleColorChangeAt = 0;
@@ -29,6 +30,7 @@ void setTouchBlue(Adafruit_Fingerprint &finger) {
 }
 
 void setIdleBreathing(Adafruit_Fingerprint &finger, uint32_t now) {
+  touchLedActive = false;
   setAura(finger, FINGERPRINT_LED_BREATHING, LED_SPEED, idleColor, 0);
   nextIdleColorChangeAt = now + IDLE_COLOR_INTERVAL_MS;
 }
@@ -39,6 +41,7 @@ void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady) {
   initialized = sensorReady;
   fingerIsPresent = false;
   transientFeedbackActive = false;
+  touchLedActive = false;
   idleColor = COLOR_BLUE;
   transientFeedbackUntil = 0;
   nextIdleColorChangeAt = 0;
@@ -66,9 +69,16 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
   }
 
   if (fingerIsPresent) {
-    // A successful/failed transient indication takes precedence until it ends.
-    // The steady blue state is restored after that indication.
-    setTouchBlue(finger);
+    // Send the steady-blue command only on entry, not on every poll cycle.
+    if (!touchLedActive) {
+      setTouchBlue(finger);
+      touchLedActive = true;
+    }
+    return;
+  }
+
+  if (touchLedActive) {
+    setIdleBreathing(finger, now);
     return;
   }
 
@@ -89,6 +99,7 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
     return;
   }
 
+  touchLedActive = false;
   transientFeedbackActive = true;
   transientFeedbackUntil = now + LED_FLASH_DURATION_MS;
 }
