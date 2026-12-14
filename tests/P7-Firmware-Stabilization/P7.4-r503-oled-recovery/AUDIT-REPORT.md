@@ -1,6 +1,6 @@
 # P7.4 — R503, OLED & Error Recovery Audit
 
-**Status:** Static audit complete; recovery remediation required.  
+**Status:** Static audit complete; F04 source remediation committed; P7.4 recovery findings F01–F03 remain open pending implementation.  
 **Scope:** P7 stabilization source under `src/firmware-stabilization/`.  
 **Method:** Source inspection only. No firmware upload, hardware fault injection, or persistent fingerprint operation was performed.
 
@@ -34,15 +34,15 @@ The current firmware initializes the OLED and R503 once during boot. It has no r
 
 **Required remediation:** Track the last LED command result and expose a non-fatal diagnostic state. LED failure must not block enrollment or alter fingerprint template state.
 
-### F04 — HIGH / unresolved: Slot capacity boundary remains inconsistent
+### F04 — HIGH: Slot capacity boundary inconsistency (source remediation committed; verification pending)
 
-**Evidence:** Enrollment preparation scans candidate slots through `capacity`; allocation scans only through `capacity - 1`; commit validation rejects only values greater than `capacity`. The Adafruit library describes `capacity` as fingerprint capacity and populates it via `getParameters()`, but that alone does not prove the R503's exact valid template-ID range or whether slot zero is reserved.
+**Evidence:** GROW R503 User Manual V1.2.1 states that the fingerprint library's template serial numbers run from `0` through `N`, where `N` is the reported fingerprint capacity. The application intentionally reserves slot `0`; therefore the application range is `1..capacity` inclusive. The manual also lists nominal storage capacity as 200, while the actual capacity parameter is read from the connected sensor at runtime. Reference: https://staging.uelectronics.com/wp-content/uploads/2022/06/R503-fingerprint-module-user-manual-V1.2.1.pdf (System Resources, printed page 5). The Adafruit API confirms `getParameters()` populates `finger.capacity`: https://adafruit.github.io/Adafruit-Fingerprint-Sensor-Library/html/class_adafruit___fingerprint.html
 
-**External reference:** Adafruit library API documents `capacity` as the fingerprint capacity and `getParameters()` as the source of that value: https://adafruit.github.io/Adafruit-Fingerprint-Sensor-Library/html/class_adafruit___fingerprint.html
+**Risk:** The previous allocation scan stopped at `capacity - 1`, potentially skipping the final addressable slot. Preparation and commit already treated capacity as inclusive.
 
-**Risk:** The final physical template slot may be incorrectly skipped or a boundary slot may be accepted incorrectly. No boundary slot was written or tested during this audit.
+**Remediation committed:** P7 now defines `isValidTemplateSlot(slot, capacity)` in `protocol_types.h` and applies it to preparation scanning, next-slot allocation, requested slot inspection, and commit validation. Scans cover `1..min(capacity, 1023)`. A zero capacity correctly yields no valid application slot. No persistent boundary write was performed.
 
-**Required remediation:** Confirm the R503-specific addressable template ID range from the exact R503 manual/firmware variant and the sensor's reported parameters. Then use one shared, documented slot-range helper for preparation, allocation, read validation, and commit validation. Preserve slots 1 and 2; do not use persistent writes as a boundary test.
+**Verification still required:** Build both environments and perform read-only inspection of the reported capacity and relevant index page on the actual installed R503. The manual version is V1.2.1; if the physical module uses a different firmware/manual variant, confirm compatibility before production release.
 
 ## Safety and verification limits
 
@@ -54,7 +54,8 @@ The current firmware initializes the OLED and R503 once during boot. It has no r
 
 ## Recommended next actions
 
-1. Resolve F04 using the exact R503 documentation and read-only parameter/index inspection.
-2. Implement bounded R503 health recovery and OLED recovery policy.
-3. Add LED diagnostic reporting without making LED availability a prerequisite for enrollment.
-4. Build both `p7` and `p6`, then perform controlled hardware regression only after explicit upload authorization.
+1. Build both `p7` and `p6` to verify the F04 source remediation.
+2. Perform read-only capacity/index inspection on the actual R503 when hardware verification is authorized.
+3. Implement bounded R503 health recovery and OLED recovery policy.
+4. Add LED diagnostic reporting without making LED availability a prerequisite for enrollment.
+5. Perform controlled hardware regression only after explicit upload authorization.
