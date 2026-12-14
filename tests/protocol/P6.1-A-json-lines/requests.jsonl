@@ -1,0 +1,2 @@
+{"type":"command","protocol":"1.0","id":"p61a-ping-001","command":"PING","data":{}}
+{"type":"command","protocol":"1.0","id":"p61a-unknown-002","command":"NOT_A_COMMAND","data":{}}
