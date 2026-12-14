@@ -15,7 +15,7 @@ P7 is a stabilization track for the existing P6 firmware. It introduces no produ
 | P7.1 | Source & module architecture audit | Static audit complete with findings; remediation required |
 | P7.2 | USB CDC & protocol session security | Source implementation and P6/P7 builds pass; hardware verification pending |
 | P7.3 | Enrollment state & recovery audit | Static audit complete; one HIGH finding corrected; P6/P7 builds pass; hardware verification pending |
-| P7.4 | R503, OLED & error recovery audit | Static audit complete; slot-boundary source fix committed; peripheral recovery and P6/P7 build verification pending |
+| P7.4 | R503, OLED & error recovery audit | R503 bounded recovery and LED diagnostics implemented; OLED boot-only limitation documented; latest P6/P7 builds pending; hardware verification pending |
 | P7.5 | Production configuration & device identity | Planned |
 | P7.6 | Release build verification | Planned |
 | P7.7 | Hardware regression test | Planned |
