@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Current milestone:** P8.1–P8.3 passed for R503 slots 1 and 2. P8.4 React front-end core workflow also passed: user-supplied browser logs confirm USB handshake and successful 1536-byte exports of slots 1 and 2 with matching CRC32 and SHA-256 calculation. P8.5 local API/PostgreSQL is next.
+**Current milestone:** P8.1–P8.3 passed for R503 slots 1 and 2. P8.4 React front-end core workflow also passed: user-supplied browser logs confirm USB handshake and successful 1536-byte exports of slots 1 and 2 with matching CRC32 and SHA-256 calculation. P8.5 local API with XAMPP MySQL/MariaDB is in progress.
 
 **Repository:** \`endyarfian/ENROLLMENT-DEVICE\` · **Branch:** \`main\`
 
@@ -8,7 +8,7 @@
 
 Validate the first centralized biometric data path:
 
-\`GROW R503 → ESP32-C3 → USB CDC → React Front-End → local Node.js API → PostgreSQL (Laragon) → retrieve and verify integrity\`.
+\`GROW R503 → ESP32-C3 → USB CDC → React Front-End → local Node.js API → MySQL/MariaDB (XAMPP) → retrieve and verify integrity\`.
 
 The current P8 scope is template export, host receipt, local database persistence, and retrieval. Fleet Device hardware is not available and is not a P8 dependency.
 
@@ -17,7 +17,7 @@ The current P8 scope is template export, host receipt, local database persistenc
 - Enrollment Device: ESP32-C3 + GROW R503; USB CDC at 115200 baud; sensor UART at 57600 baud.
 - Front-End: React + Vite + TypeScript using Web Serial.
 - Backend: local Node.js + TypeScript REST API.
-- Database: PostgreSQL running under Laragon.
+- Database: MySQL/MariaDB running under XAMPP.
 - React must not connect directly to PostgreSQL; all database access goes through the local API.
 - Firmware communicates over USB only; it does not connect directly to PostgreSQL, Supabase, or the internet.
 - Local USB operation does not require backend registration. \`device_id: null\` is valid.
@@ -31,8 +31,8 @@ The current P8 scope is template export, host receipt, local database persistenc
 | P8.2 | ESP32-C3 read-only 1536-byte export and chunked USB protocol | HARDWARE PASS for slots 1 and 2 |
 | P8.3 | Existing HTML Host Test Client: chunk reassembly and CRC32 | PASS for slots 1 and 2 |
 | P8.4 | React + Vite + TypeScript front-end | PASS for tested core workflow; slots 1 and 2 exported from React with CRC32 and SHA-256 calculation |
-| P8.5 | Local Node.js + TypeScript API and PostgreSQL | Not started |
-| P8.6 | End-to-end persistence, retrieval and integrity test | Not started |
+| P8.5 | Local Node.js + TypeScript API and XAMPP MySQL/MariaDB | Not started |
+| P8.6 | End-to-end persistence, retrieval and integrity test | NOT STARTED |
 
 ### P8.1 — R503 Template Export Feasibility
 
@@ -88,14 +88,14 @@ Planned local Node.js + TypeScript REST API connected to PostgreSQL under Larago
 
 ### P8.6 — End-to-End Test
 
-Validate React export → API submission → PostgreSQL storage → retrieval. Compare byte length, CRC32 and SHA-256; verify R503 count and occupied slots remain unchanged.
+Validate React export → API submission → MySQL/MariaDB storage → retrieval. Compare byte length, CRC32 and SHA-256; verify R503 count and occupied slots remain unchanged.
 
 ## Data and security rules
 
 - Fingerprint templates are sensitive biometric data; do not treat them as ordinary operator profile fields.
 - Do not store fingerprint images; P8 concerns R503 template data only.
 - Do not expose raw template bytes in normal list/detail responses, logs, localStorage or IndexedDB.
-- Keep PostgreSQL credentials on the backend, never in React or firmware.
+- Keep MySQL/MariaDB credentials on the backend, never in React or firmware.
 - SHA-256 verifies byte integrity, not authenticity or confidentiality.
 - Production encryption, key management, authorization, retention and audit policy must be designed before production/Supabase deployment.
 - Browser buffer zeroing is best-effort and cannot guarantee removal of runtime-managed copies.
