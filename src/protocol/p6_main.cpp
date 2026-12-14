@@ -18,6 +18,7 @@
 #include "P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
 #include "P6.3-B-fingerprint-capture/fingerprint_capture_service.h"
 #include "P6.3-C-template-enrollment/template_enrollment_service.h"
+#include "P6.4-B-r503-led-feedback/r503_led_feedback_service.h"
 
 namespace {
 HardwareSerial FingerSerial(1);
@@ -96,6 +97,18 @@ void processReceivedLine(const String &line) {
     AtomicProtocol::resetFingerprintCapture();
   }
 
+  const bool ledFeedbackCommand =
+      requestCommandIs(line, "ENROLL_PREPARE") ||
+      requestCommandIs(line, "ENROLL_CANCEL") ||
+      requestCommandIs(line, "ENROLL_CAPTURE_FIRST") ||
+      requestCommandIs(line, "ENROLL_CAPTURE_SECOND") ||
+      requestCommandIs(line, "ENROLL_COMMIT");
+  if (ledFeedbackCommand) {
+    AtomicProtocol::showR503LedResult(
+        finger, responseIsSuccessful(response),
+        requestCommandIs(line, "ENROLL_CANCEL"), millis());
+  }
+
   if (response.length() > 0) Serial.println(response);
 
   if (session.activateAfterSuccessfulHello(line, response)) {
@@ -127,6 +140,7 @@ void initializeHardware() {
 
   pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
+  AtomicProtocol::beginR503LedFeedback(finger, deviceStatus.sensorReady);
 
   if (deviceStatus.oledReady) {
     oled.clearDisplay();
@@ -163,6 +177,7 @@ void pollFingerPresence() {
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
+  AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
   AtomicProtocol::observeFingerprintPresence(true, currentPresent);
   events.updateFingerPresence(currentPresent, true, session.isActive());
 }
