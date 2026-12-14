@@ -18,7 +18,7 @@ The P7 firmware entry point is `src/firmware-stabilization/p7_main.cpp`. P6 prot
 | P7.2 | USB CDC & protocol session security | 1,000 ms USB host-absence debounce implemented; session stability and reconnect hardware tests PASS in P7.7 |
 | P7.3 | Enrollment state & recovery audit | Static audit complete; HIGH finding corrected; P6/P7 builds PASS; hardware fault-injection remains unverified |
 | P7.4 | R503, OLED & error recovery audit | Bounded R503 recovery and non-fatal LED diagnostics implemented; build PASS; OLED runtime health monitoring is not claimed |
-| P7.5 | Production configuration & device identity | Static audit complete; production device identity/provisioning and release-version policy remain OPEN |
+| P7.5 | Production configuration & device identity | Static audit and proposal documentation complete; identity/provisioning and release-version policy approval/implementation remain OPEN |
 | P7.6 | Release build verification | P6 and P7 builds PASS after the USB debounce correction on 2026-12-14 |
 | P7.7 | Hardware regression test | PASS for executed scope: handshake, protocol commands, ~9-minute idle session, USB reconnect, status and template integrity |
 
@@ -51,16 +51,16 @@ The test confirmed:
 
 No persistent fingerprint operation was performed. Slots 1 and 2 were preserved.
 
-## P7.5 release blockers
+## P7.5 production identity and version policy
 
-The firmware remains a development build:
-- `firmware_version = 1.0.0-dev`.
-- `device_id = null`.
-- `protocol_version = 1.0`.
-- Production device identity/provisioning lifecycle has not been approved.
-- Production release-version policy has not been approved.
+A proposal is documented at [P7.5 Identity & Version Policy](P7.5-production-configuration/IDENTITY-VERSION-POLICY-PROPOSAL.md). It recommends backend-issued stable device identity, authenticated provisioning, persistent storage, and SemVer plus source-traceable build metadata.
 
-Do not invent a production device ID, derive one from MAC without an approved policy, or change the firmware version to a production value until the provisioning and versioning decisions are explicitly made.
+The proposal is not an approval or implementation. Firmware remains:
+- `firmware_version = 1.0.0-dev`
+- `device_id = null`
+- `protocol_version = 1.0`
+
+Keep `default_envs = p6` until the policy is approved and the implementation passes its own verification.
 
 ## Safety rules
 
@@ -78,5 +78,3 @@ Do not invent a production device ID, derive one from MAC without an approved po
 pio run -e p6
 pio run -e p7
 ```
-
-Run both builds after source or build-configuration changes. Do not change `default_envs = p6` until P7 release approval.
