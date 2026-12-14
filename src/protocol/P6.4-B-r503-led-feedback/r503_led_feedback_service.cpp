@@ -3,58 +3,51 @@
 namespace AtomicProtocol {
 namespace {
 
-// Standard R503 BI-color Aura LED exposes discrete RED, BLUE, and PURPLE
-// selections; it does not accept independent red/blue intensity percentages.
-// Therefore the requested percentage curve is quantized to the nearest
-// available color. Repeated entries represent separate color steps.
-//
-// Logical target curve:
-// 100/0, 80/20, 60/40, 50/50, 40/60, 20/80, 0/100,
-// 20/80, 40/60, 50/50, 60/40, 80/20, then repeat.
-//
-// BI-color approximation:
-// BLUE, BLUE, PURPLE, PURPLE, PURPLE, RED, RED,
-// RED, PURPLE, PURPLE, PURPLE, BLUE, then repeat.
-constexpr uint8_t IDLE_LED_SPEED = 400;
-constexpr uint8_t IDLE_BREATHING_COUNT = 0; // 0 = repeat continuously until the next LED command.
-constexpr uint8_t FEEDBACK_LED_SPEED = 40; // Preserve success/failure flash behavior.
+// R503 Aura LED control codes from the module protocol.
+constexpr uint8_t AURA_LED_GRADUAL_ON = 0x05;
+constexpr uint8_t AURA_LED_GRADUAL_OFF = 0x06;
+constexpr uint8_t AURA_LED_ALWAYS_OFF = 0x04;
+
+constexpr uint8_t IDLE_LED_SPEED = 255; // R503 protocol maximum (0-255).
+constexpr uint8_t FEEDBACK_LED_SPEED = 40;
 constexpr uint8_t LED_FLASH_COUNT = 2;
 
-// Keep each selected color for approximately two 5-second breathing cycles.
-// The sensor itself repeats the breathing effect continuously during this time.
-constexpr uint32_t IDLE_BREATHING_CYCLE_MS = 5000UL;
-constexpr uint32_t IDLE_COLOR_STEP_MS =
-    IDLE_BREATHING_CYCLE_MS * 2UL;
+// R503 gradual transition duration: 10 ms * speed.
+// At speed 255, each fade takes approximately 2550 ms.
+constexpr uint32_t IDLE_FADE_DURATION_MS =
+    10UL * static_cast<uint32_t>(IDLE_LED_SPEED);
+constexpr uint32_t IDLE_OFF_PAUSE_MS = 500UL;
 constexpr uint32_t LED_FLASH_DURATION_MS = 10000UL;
 
 constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
 constexpr uint8_t COLOR_BLUE = FINGERPRINT_LED_BLUE;
 constexpr uint8_t COLOR_PURPLE = FINGERPRINT_LED_PURPLE;
 
-constexpr uint8_t IDLE_BICOLOR_SEQUENCE[] = {
-    COLOR_BLUE,   // 100% blue / 0% red
-    COLOR_BLUE,   // 80% blue / 20% red (nearest: blue)
-    COLOR_PURPLE, // 60% blue / 40% red (nearest: purple)
-    COLOR_PURPLE, // 50% blue / 50% red
-    COLOR_PURPLE, // 40% blue / 60% red (nearest: purple)
-    COLOR_RED,    // 20% blue / 80% red (nearest: red)
-    COLOR_RED,    // 0% blue / 100% red
-    COLOR_RED,    // 20% blue / 80% red
-    COLOR_PURPLE, // 40% blue / 60% red
-    COLOR_PURPLE, // 50% blue / 50% red
-    COLOR_PURPLE, // 60% blue / 40% red
-    COLOR_BLUE    // 80% blue / 20% red
+// Requested repeating color order: blue -> purple -> red -> purple -> blue.
+constexpr uint8_t IDLE_COLOR_SEQUENCE[] = {
+    COLOR_BLUE,
+    COLOR_PURPLE,
+    COLOR_RED,
+    COLOR_PURPLE,
+    COLOR_BLUE
 };
 constexpr uint8_t IDLE_SEQUENCE_LENGTH =
-    sizeof(IDLE_BICOLOR_SEQUENCE) / sizeof(IDLE_BICOLOR_SEQUENCE[0]);
+    sizeof(IDLE_COLOR_SEQUENCE) / sizeof(IDLE_COLOR_SEQUENCE[0]);
+
+enum class IdlePhase : uint8_t {
+  GRADUAL_ON,
+  GRADUAL_OFF,
+  OFF_PAUSE
+};
 
 bool initialized = false;
 bool fingerIsPresent = false;
 bool transientFeedbackActive = false;
 bool touchLedActive = false;
 uint8_t idleSequenceIndex = 0;
+IdlePhase idlePhase = IdlePhase::GRADUAL_ON;
 uint32_t transientFeedbackUntil = 0;
-uint32_t nextIdleColorAt = 0;
+uint32_t nextIdlePhaseAt = 0;
 
 bool setAura(Adafruit_Fingerprint &finger, uint8_t mode, uint8_t speed,
              uint8_t color, uint8_t count) {
@@ -65,21 +58,44 @@ void setTouchBlue(Adafruit_Fingerprint &finger) {
   setAura(finger, FINGERPRINT_LED_ON, 0, COLOR_BLUE, 0);
 }
 
-void setIdleColor(Adafruit_Fingerprint &finger, uint32_t now,
-                  bool resetSequence) {
+void startIdleColor(Adafruit_Fingerprint &finger, uint32_t now,
+                    bool resetSequence) {
   touchLedActive = false;
   if (resetSequence) idleSequenceIndex = 0;
 
-  setAura(finger, FINGERPRINT_LED_BREATHING, IDLE_LED_SPEED,
-          IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], IDLE_BREATHING_COUNT);
-  nextIdleColorAt = now + IDLE_COLOR_STEP_MS;
+  setAura(finger, AURA_LED_GRADUAL_ON, IDLE_LED_SPEED,
+          IDLE_COLOR_SEQUENCE[idleSequenceIndex], 0);
+  idlePhase = IdlePhase::GRADUAL_ON;
+  nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
 }
 
-void advanceIdleColor(Adafruit_Fingerprint &finger, uint32_t now) {
-  idleSequenceIndex = (idleSequenceIndex + 1U) % IDLE_SEQUENCE_LENGTH;
-  setAura(finger, FINGERPRINT_LED_BREATHING, IDLE_LED_SPEED,
-          IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], IDLE_BREATHING_COUNT);
-  nextIdleColorAt = now + IDLE_COLOR_STEP_MS;
+void updateIdleSequence(Adafruit_Fingerprint &finger, uint32_t now) {
+  if (static_cast<int32_t>(now - nextIdlePhaseAt) < 0) return;
+
+  switch (idlePhase) {
+    case IdlePhase::GRADUAL_ON:
+      setAura(finger, AURA_LED_GRADUAL_OFF, IDLE_LED_SPEED,
+              IDLE_COLOR_SEQUENCE[idleSequenceIndex], 0);
+      idlePhase = IdlePhase::GRADUAL_OFF;
+      nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
+      break;
+
+    case IdlePhase::GRADUAL_OFF:
+      setAura(finger, AURA_LED_ALWAYS_OFF, 0,
+              IDLE_COLOR_SEQUENCE[idleSequenceIndex], 0);
+      idlePhase = IdlePhase::OFF_PAUSE;
+      nextIdlePhaseAt = now + IDLE_OFF_PAUSE_MS;
+      break;
+
+    case IdlePhase::OFF_PAUSE:
+      idleSequenceIndex =
+          (idleSequenceIndex + 1U) % IDLE_SEQUENCE_LENGTH;
+      setAura(finger, AURA_LED_GRADUAL_ON, IDLE_LED_SPEED,
+              IDLE_COLOR_SEQUENCE[idleSequenceIndex], 0);
+      idlePhase = IdlePhase::GRADUAL_ON;
+      nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
+      break;
+  }
 }
 
 } // namespace
@@ -90,11 +106,12 @@ void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady) {
   transientFeedbackActive = false;
   touchLedActive = false;
   idleSequenceIndex = 0;
+  idlePhase = IdlePhase::GRADUAL_ON;
   transientFeedbackUntil = 0;
-  nextIdleColorAt = 0;
+  nextIdlePhaseAt = 0;
 
   if (!initialized) return;
-  setIdleColor(finger, millis(), true);
+  startIdleColor(finger, millis(), true);
 }
 
 void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
@@ -111,7 +128,7 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
       setTouchBlue(finger);
       touchLedActive = true;
     } else {
-      setIdleColor(finger, now, true);
+      startIdleColor(finger, now, true);
     }
     return;
   }
@@ -125,13 +142,11 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
   }
 
   if (touchLedActive) {
-    setIdleColor(finger, now, true);
+    startIdleColor(finger, now, true);
     return;
   }
 
-  if (static_cast<int32_t>(now - nextIdleColorAt) >= 0) {
-    advanceIdleColor(finger, now);
-  }
+  updateIdleSequence(finger, now);
 }
 
 void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
