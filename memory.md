@@ -774,3 +774,15 @@ React P8.5 integration committed:
 - Static review is not a fresh build/runtime/hardware test. The final integrated React production build is not independently evidenced in the supplied logs.
 - Operational caution: keep `API_HOST=127.0.0.1` and `DB_HOST=127.0.0.1`; do not expose unauthenticated API port 3001 or the Base64 template retrieval endpoint to LAN/public networks. JavaScript Base64 strings cannot be reliably zeroed.
 - P8.6 remains partial until the SQL metadata/audit result and original pre-save React digest comparison are confirmed. User scope remains hardware-to-database communication; no P9 lifecycle/business development.
+
+
+## 12O. P8.6 SQL metadata/audit query confirmed — 15 December 2026
+
+- User supplied phpMyAdmin query result for `atomic_enrollment`, filtering operator ID 1.
+- Confirmed row: operator_id=1, operator_name=`paijo`, template_id=1, template_length=1536, template_format=`r503-template-1536-byte-v1`, crc32=`FDF00704`, source_slot=1, event_type=`ENROLLMENT_STORED`, and populated request_id `09a2efff-548f-40a4-aa03-19a2d81e182d`.
+- The stored CRC32 matches the known P8 slot-1 export value `0xFDF00704`.
+- SHA-256 database field is populated; phpMyAdmin truncated the HEX display in the pasted result, so the full 64-character digest was not visually reviewed.
+- Combined with the earlier user-supplied `P8_6_RESULT: 'PASS'` (retrieved length/CRC32/SHA-256 checked against API-returned metadata), this confirms P8.6 PASS for the exercised database retrieval/integrity and SQL metadata/audit checks.
+- P8.1–P8.6 now PASS for documented/exercised scopes. Do not claim the complete SHA-256 string was visually checked in phpMyAdmin.
+- This is the final device hardware-to-database communication milestone; P9 operator lifecycle/business workflows are outside the user's responsibility.
+- Preserve R503 slots 1 and 2; no sensor writes/deletes or firmware uploads without fresh explicit approval; keep `default_envs = p6` and the API localhost-only.
