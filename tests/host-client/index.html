@@ -273,12 +273,15 @@
         }
         const chunk = response.data || {};
         const expectedOffset = index * meta.chunk_size;
-        const decoded = decodeBase64Strict(chunk.chunk_base64);
         if (chunk.transfer_id !== transferId || chunk.chunk_index !== index ||
-            chunk.offset !== expectedOffset || chunk.chunk_length !== meta.chunk_size ||
-            decoded.length !== meta.chunk_size ||
+            chunk.offset !== expectedOffset || chunk.chunk_length !== meta.chunk_size) {
+          throw new Error("Metadata chunk " + index + " tidak valid");
+        }
+        const decoded = decodeBase64Strict(chunk.chunk_base64);
+        if (decoded.length !== meta.chunk_size ||
             expectedOffset + decoded.length > bytes.length) {
-          throw new Error("Metadata/ukuran chunk " + index + " tidak valid");
+          decoded.fill(0);
+          throw new Error("Ukuran chunk " + index + " tidak valid");
         }
         bytes.set(decoded, expectedOffset);
         decoded.fill(0);
