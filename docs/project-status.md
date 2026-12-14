@@ -83,7 +83,7 @@ The GROW R503/R503-M22 manual v1.4 distinguishes a 512-byte characteristic value
 
 An isolated P8 firmware source set has been added under `src/data-communication/`, with a dedicated `[env:p8]` in `platformio.ini`. It reuses P7 stabilization modules but excludes the P7 entry point and P7 protocol handler, leaving P7 source unchanged. P6 remains the default environment.
 
-The initial `EXPORT_TEMPLATE` command uses `loadModel(slot)` + `getModel()` and validates a two-packet 512-byte transfer. The user-reported P8 build succeeded and firmware was uploaded after explicit authorization. First hardware run passed USB/session/protocol and slot-integrity checks, but exports for slots 1 and 2 both returned `TEMPLATE_TRANSFER_INVALID`.
+Historical initial implementation: `EXPORT_TEMPLATE` used `loadModel(slot)` + `getModel()` but incorrectly validated a two-packet 512-byte transfer. The user-reported build/upload succeeded; initial hardware checks passed, but exports failed. This 512-byte implementation is superseded by the 1536-byte R503 template implementation documented below.
 
 A diagnostic parser revision now reports failure stage, packet index/type/length, header scan count, body byte count, and checksum values without exposing biometric payload. It adds bounded `EF01` marker scanning. The actual failure cause is not yet known. Rebuild and hardware re-test are pending; no claim of successful template export is made.
 
@@ -126,12 +126,12 @@ User-reported `pio run -e p8` completed successfully: ESP32-C3 image created, 1 
 
 The diagnostic hardware log showed the first DATA packet with `packet_type=2` and `packet_length=130`. The earlier parser incorrectly required 258. R503 manual documentation states the packet payload size is configurable and 128 bytes by default; packet length is payload size + 2 checksum bytes. Thus 130 indicates 128 payload bytes. The Adafruit template-extractor example's two 256-byte payload packets applies to a different packet-size configuration.
 
-The P8 receiver was updated to accept bounded variable packet sizes, validate each packet's address/checksum, accumulate exactly 512 template bytes, and require an END_DATA packet. Source commit: `f353d3deb5f899d17c1ab489042064372f50735a`. This change is not yet build-verified or hardware-tested. No successful export is claimed.
+Historical intermediate parser (superseded): commit `f353d3d` accepted variable packet sizes but still accumulated only 512 bytes. The fifth DATA packet observed on hardware and the R503 manual's 1536-byte specification showed that the template-length assumption remained wrong.
 
 
 ### P8.3 — configuration-aware template export update (15 December 2026)
 
-The export receiver now reads R503 parameters before transfer and uses the mapped `finger.packet_len` payload size (32/64/128/256 bytes) to calculate the expected number and framing of packets for a 512-byte template. It validates DATA/END_DATA order, exact packet payload size, per-packet checksum, and a sensor address learned from packet one and matched on subsequent packets. It does not change packet-size configuration. Host Test Client error logs now retain firmware diagnostic fields. Firmware commit `02453f30d77ea22fe1e083a37038c73f2d668327`; Host Test Client commit `5168d1a147c3784ecdd2005e3c38bfc359370e87`. Build/hardware tests pending; changed firmware upload requires explicit authorization. Preserve slots 1 and 2.
+Historical intermediate parser (superseded): commit `02453f3` read R503 packet-size parameters correctly but still calculated packet count for a 512-byte payload. The current implementation retains the read-only packet-size handling while using the correct 1536-byte template length and receive-until-END_DATA framing.
 
 
 ### P8 corrected template-size finding and chunked transfer implementation — 15 December 2026
