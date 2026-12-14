@@ -1,0 +1,2 @@
+{"type":"command","protocol":"1.0","id":"p62a-count-001","command":"GET_TEMPLATE_COUNT","data":{}}
+{"type":"command","protocol":"1.0","id":"p62a-capabilities-002","command":"GET_CAPABILITIES","data":{}}
