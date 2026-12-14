@@ -1,15 +1,18 @@
-# P6.4-B Expected Behaviors
+# P6.4-B Expected Behaviors — BI-color profile
 
-- Startup with a ready R503: gradual blue fade-in starts.
-- Idle color order repeats: blue -> purple -> red -> purple -> blue.
-- Each color fades out before the next color fades in; this is a soft
-  fade-through-dark approximation, not a continuous RGB crossfade.
-- Finger presence: LED becomes steady blue.
-- Successful ENROLL_PREPARE / ENROLL_CAPTURE_FIRST / ENROLL_CAPTURE_SECOND /
-  ENROLL_COMMIT response: two blue flashes.
-- Error response to an enrollment command: two red flashes.
-- ENROLL_CANCEL response: two red flashes.
+- Idle repeats the target curve:
+  100/0 -> 80/20 -> 60/40 -> 50/50 -> 40/60 -> 20/80 -> 0/100
+  -> 20/80 -> 40/60 -> 50/50 -> 60/40 -> 80/20 -> repeat.
+- BI-color approximation uses:
+  BLUE -> BLUE -> PURPLE -> PURPLE -> PURPLE -> RED -> RED
+  -> RED -> PURPLE -> PURPLE -> PURPLE -> BLUE -> repeat.
+- Each sequence step is held for 5 seconds; sensor breathing controls the
+  visual fade. No intentional all-off transition is commanded between colors.
+- Finger presence: steady blue.
+- Successful enrollment command/capture: two blue flashes.
+- Failed enrollment command/capture: two red flashes.
+- ENROLL_CANCEL: two red flashes.
 - After transient feedback: steady blue if a finger remains present; otherwise
-  restart the idle sequence at blue.
-- LED feedback must not change template count or slot occupancy.
-- Confirm the actual fade duration and color behavior on the physical R503.
+  restart idle sequence at blue.
+- LED behavior must not change template count or slot occupancy.
+- Confirm actual colors, transition appearance, and timing on physical hardware.
