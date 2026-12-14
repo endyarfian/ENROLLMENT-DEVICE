@@ -71,3 +71,17 @@ No P7 firmware changes, release build, or upload are recorded here.
 - R4 source directory cleanup: reviewed, but no source files moved or deleted. Root-level `src/main.cpp` is excluded by all current PlatformIO source filters and is retained pending a deliberate legacy-source decision.
 - R5 repository hygiene/configuration: `.gitignore` added and PlatformIO default environment changed to `p6`; P0–P5 environments remain selectable.
 - R6 build verification: pending local PlatformIO output. No build or upload was run as part of these GitHub documentation/configuration commits.
+
+
+## P7 stabilization update — 14 December 2026
+
+The earlier release-readiness section above records the state before P7 work began. Current P7 progress is tracked in [P7 stabilization status](../tests/P7-Firmware-Stabilization/README.md).
+
+- P7.1–P7.5 static source/configuration audits have been performed; see the individual phase reports.
+- P7.4 R503 recovery/LED diagnostic changes and the P7.5 pinned PlatformIO configuration are in `main`.
+- User-supplied builds for the P7.4 source passed for both `p7` and `p6`. The newer P7.5 dependency-pinned configuration still requires fresh P6/P7 builds.
+- No P7 firmware upload or P7 hardware regression is recorded.
+- P7.5 leaves firmware identity at `1.0.0-dev` and `device_id: null` pending an approved device-ID provisioning and release-version policy.
+- PlatformIO remains `default_envs = p6`.
+
+The latest known fingerprint database snapshot remains the P6.5 read-only result above: count 2, slots 1 and 2 occupied, slot 3 empty. Preserve slots 1 and 2.
