@@ -6,7 +6,6 @@ namespace AtomicProtocol {
 namespace {
 constexpr uint16_t TEMPLATE_PAYLOAD_SIZE = 512;
 constexpr uint16_t MAX_SENSOR_PACKET_DATA_SIZE = 256;
-constexpr uint16_t MIN_SENSOR_PACKET_DATA_SIZE = 32;
 constexpr uint8_t MAX_TEMPLATE_PACKETS = 16;
 constexpr uint32_t SENSOR_PACKET_TIMEOUT_MS = 5000;
 constexpr uint8_t MAX_HEADER_NOISE_BYTES = 64;
@@ -114,18 +113,18 @@ bool readPacketHeader(HardwareSerial &serial, uint8_t header[9],
 }
 
 const char *readTemplatePacket(HardwareSerial &serial,
+                               uint8_t expectedType,
+                               uint16_t expectedPayloadSize,
                                uint8_t address[4], bool &addressKnown,
                                uint8_t *destination, uint16_t remaining,
-                               uint16_t &payloadReceived, bool &isFinal,
+                               uint16_t &payloadReceived,
                                PacketDiagnostics &diag) {
   uint8_t header[9] = {};
   uint8_t body[MAX_SENSOR_PACKET_DATA_SIZE + 2] = {};
   if (!readPacketHeader(serial, header, diag)) return "HEADER_TIMEOUT";
 
-  if (diag.type != FINGERPRINT_DATAPACKET &&
-      diag.type != FINGERPRINT_ENDDATAPACKET) return "PACKET_TYPE";
-  if (diag.length < MIN_SENSOR_PACKET_DATA_SIZE + 2 ||
-      diag.length > MAX_SENSOR_PACKET_DATA_SIZE + 2) return "PACKET_LENGTH";
+  if (diag.type != expectedType) return "PACKET_TYPE";
+  if (diag.length != expectedPayloadSize + 2) return "PACKET_LENGTH";
 
   const uint16_t payloadLength = diag.length - 2;
   if (payloadLength > remaining) return "TEMPLATE_LENGTH";
@@ -153,34 +152,36 @@ const char *readTemplatePacket(HardwareSerial &serial,
 
   memcpy(destination, body, payloadLength);
   payloadReceived = payloadLength;
-  isFinal = (diag.type == FINGERPRINT_ENDDATAPACKET);
   return nullptr;
 }
 
 const char *receiveTemplate(HardwareSerial &serial, uint8_t *bytes,
+                            uint16_t packetPayloadSize,
+                            uint8_t expectedPacketCount,
                             uint8_t &failedPacket,
                             PacketDiagnostics &diag) {
   uint8_t address[4] = {0, 0, 0, 0};
   bool addressKnown = false;
   uint16_t totalReceived = 0;
-  for (uint8_t packet = 1; packet <= MAX_TEMPLATE_PACKETS; ++packet) {
-    failedPacket = packet;
-    uint16_t packetPayload = 0;
-    bool isFinal = false;
-    diag = PacketDiagnostics{};
-    const char *failure = readTemplatePacket(
-        serial, address, addressKnown, bytes + totalReceived,
-        TEMPLATE_PAYLOAD_SIZE - totalReceived, packetPayload, isFinal, diag);
-    if (failure != nullptr) return failure;
-    totalReceived += packetPayload;
 
-    if (isFinal) {
-      return totalReceived == TEMPLATE_PAYLOAD_SIZE
-                 ? nullptr : "TEMPLATE_LENGTH";
-    }
-    if (totalReceived >= TEMPLATE_PAYLOAD_SIZE) return "MISSING_END_PACKET";
+  for (uint8_t packet = 1; packet <= expectedPacketCount; ++packet) {
+    failedPacket = packet;
+    const uint8_t expectedType =
+        (packet == expectedPacketCount) ? FINGERPRINT_ENDDATAPACKET
+                                        : FINGERPRINT_DATAPACKET;
+    uint16_t packetPayload = 0;
+    diag = PacketDiagnostics{};
+
+    const char *failure = readTemplatePacket(
+        serial, expectedType, packetPayloadSize, address, addressKnown,
+        bytes + totalReceived, TEMPLATE_PAYLOAD_SIZE - totalReceived,
+        packetPayload, diag);
+    if (failure != nullptr) return failure;
+
+    totalReceived += packetPayload;
   }
-  return "TOO_MANY_PACKETS";
+
+  return totalReceived == TEMPLATE_PAYLOAD_SIZE ? nullptr : "TEMPLATE_LENGTH";
 }
 
 void drainSensorStream(HardwareSerial &serial) {
@@ -269,8 +270,34 @@ bool handleTemplateExport(const String &line, String &responseLine,
     return true;
   }
 
-  // LOAD + UPLOAD are read-only with respect to the persistent template DB.
+  // Read the sensor's current packet configuration before starting the
+  // transfer. Adafruit Fingerprint 2.1.4 maps the register enum (0..3) to
+  // actual payload sizes (32, 64, 128, 256) in finger.packet_len.
+  // getParameters() is read-only; do not call setPacketSize() here.
   while (sensorSerial.available() > 0) sensorSerial.read();
+  const uint8_t parametersResult = finger.getParameters();
+  if (parametersResult != FINGERPRINT_OK) {
+    makeError(id, "SENSOR_PARAMETERS_FAILED", responseLine,
+              parametersResult);
+    return true;
+  }
+
+  const uint16_t packetPayloadSize = finger.packet_len;
+  if ((packetPayloadSize != 32 && packetPayloadSize != 64 &&
+       packetPayloadSize != 128 && packetPayloadSize != 256) ||
+      (TEMPLATE_PAYLOAD_SIZE % packetPayloadSize) != 0) {
+    makeError(id, "UNSUPPORTED_PACKET_SIZE", responseLine);
+    return true;
+  }
+  const uint8_t expectedPacketCount =
+      static_cast<uint8_t>(TEMPLATE_PAYLOAD_SIZE / packetPayloadSize);
+  if (expectedPacketCount == 0 ||
+      expectedPacketCount > MAX_TEMPLATE_PACKETS) {
+    makeError(id, "UNSUPPORTED_PACKET_COUNT", responseLine);
+    return true;
+  }
+
+  // LOAD + UPLOAD are read-only with respect to the persistent template DB.
   const uint8_t loadResult = finger.loadModel(slot);
   if (loadResult != FINGERPRINT_OK) {
     makeError(id, "TEMPLATE_LOAD_FAILED", responseLine, loadResult);
@@ -285,8 +312,9 @@ bool handleTemplateExport(const String &line, String &responseLine,
   uint8_t templateBytes[TEMPLATE_PAYLOAD_SIZE];
   uint8_t failedPacket = 0;
   PacketDiagnostics diag;
-  const char *failure =
-      receiveTemplate(sensorSerial, templateBytes, failedPacket, diag);
+  const char *failure = receiveTemplate(
+      sensorSerial, templateBytes, packetPayloadSize, expectedPacketCount,
+      failedPacket, diag);
   if (failure != nullptr) {
     drainSensorStream(sensorSerial);
     makeTransferError(id, failure, failedPacket, diag, responseLine);
@@ -305,6 +333,8 @@ bool handleTemplateExport(const String &line, String &responseLine,
   JsonDocument data;
   data["slot"] = slot;
   data["template_length"] = TEMPLATE_PAYLOAD_SIZE;
+  data["sensor_packet_payload_size"] = packetPayloadSize;
+  data["sensor_packet_count"] = expectedPacketCount;
   data["template_format"] = "r503-template-512-byte-v1";
   data["encoding"] = "base64";
   data["template_base64"] = encoded;
