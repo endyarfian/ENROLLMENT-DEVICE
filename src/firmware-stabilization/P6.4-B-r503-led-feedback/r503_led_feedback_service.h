@@ -16,4 +16,7 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
 // True while the post-command LED feedback lock is active.
 bool isR503LedFeedbackActive(uint32_t now);
 
+// Last LED command diagnostic: "unknown", "ok", or "error".
+const char *getR503LedCommandStatus();
+
 } // namespace AtomicProtocol
