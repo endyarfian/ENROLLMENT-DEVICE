@@ -27,3 +27,4 @@ Always compare response id values with the command sent. Device events do not ca
 - P6.1-C — edge-triggered device events
 - P6.2-A — read-only template count
 - P6.2-B — read-only template slot occupancy
+- P6.2-C — read-only next available slot discovery
