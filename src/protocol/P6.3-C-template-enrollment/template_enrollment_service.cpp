@@ -2,7 +2,6 @@
 
 #include <ArduinoJson.h>
 #include <cstring>
-#include "../P6.2-A-template-count/template_count_service.h"
 #include "../P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
 #include "../P6.3-B-fingerprint-capture/fingerprint_capture_service.h"
 
