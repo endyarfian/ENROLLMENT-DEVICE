@@ -1,0 +1,5 @@
+{"type":"response","protocol":"1.0","id":"p63a-001","status":"ok","data":{"prepared":true,"slot":2,"persistent":false}}
+{"type":"response","protocol":"1.0","id":"p63a-002","status":"error","data":{"code":"ENROLLMENT_ALREADY_PREPARED"}}
+{"type":"response","protocol":"1.0","id":"p63a-003","status":"ok","data":{"cancelled":true}}
+{"type":"response","protocol":"1.0","id":"p63a-004","status":"ok","data":{"slot":1,"occupied":true}}
+{"type":"response","protocol":"1.0","id":"p63a-005","status":"ok","data":{"template_count":1}}
