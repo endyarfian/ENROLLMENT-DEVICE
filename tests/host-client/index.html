@@ -18,7 +18,7 @@
 </head>
 <body>
   <h1>A.T.O.M. · Host Test Client</h1>
-  <div class="muted">P6.5-A/B · Web Serial host integration · Protocol 1.0</div>
+  <div class="muted">P6.5-A/B/C/D · Web Serial host integration · Protocol 1.0</div>
 
   <section class="panel">
     <div>Connection: <span id="connection" class="status">Disconnected</span></div>
@@ -40,6 +40,15 @@
     <button data-command="GET_TEMPLATE_INFO" data-slot="2" disabled>Inspect slot 2</button>
     <button data-command="GET_TEMPLATE_INFO" data-slot="3" disabled>Inspect slot 3</button>
     <p class="muted">Semua tombol di sini hanya membaca status. Tidak ada perintah enrollment, commit, atau penghapusan template.</p>
+  </section>
+
+  <section class="panel">
+    <strong>P6.5-D · Enrollment workflow (non-persistent)</strong><br>
+    <button data-command="ENROLL_PREPARE" disabled>1 · ENROLL_PREPARE</button>
+    <button data-command="ENROLL_CAPTURE_FIRST" disabled>2 · CAPTURE FIRST</button>
+    <button data-command="ENROLL_CAPTURE_SECOND" disabled>3 · CAPTURE SECOND</button>
+    <button data-command="ENROLL_CANCEL" class="danger" disabled>4 · ENROLL_CANCEL</button>
+    <p class="muted">Urutan pengujian: PREPARE → CAPTURE FIRST → CAPTURE SECOND → CANCEL. Tombol ENROLL_COMMIT sengaja tidak disediakan. Capture hanya menguji pengambilan/konversi image; tidak menyimpan template. Slot 1 dan 2 tidak disentuh.</p>
   </section>
 
   <section class="panel">
