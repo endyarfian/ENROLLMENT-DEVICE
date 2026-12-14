@@ -1,6 +1,8 @@
 # P8.6 — End-to-End Database Retrieval and Integrity
 
-**Status: PENDING.** P8.5 has saved an enrollment in XAMPP MySQL; read-back equivalence has not yet been demonstrated.
+**Status: PARTIAL PASS — script result received; final SQL/audit and original-digest confirmation pending.**
+
+The user supplied `P8_6_RESULT: 'PASS'` from the PowerShell read-back script. That script calculates returned length, CRC32 and SHA-256 and compares them with metadata returned by the API. The SQL metadata query was reportedly run, but its output has not been provided for review. The script result alone does not prove equality with the original pre-save React digests.
 
 ## Objective
 
@@ -29,9 +31,15 @@ Retrieve the exact R503 template saved by P8.5 and prove that the database round
 | R503 slots 1 and 2 | Occupied |
 | R503 slot 3 | Empty |
 
-## Pass criteria
+## Latest observed result and remaining pass criteria
 
-P8.6 is PASS only when retrieved byte length, CRC32 and SHA-256 all match the original verified export. Database presence alone is not sufficient.
+User-supplied output: `P8_6_RESULT: 'PASS'`.
+
+This confirms the script's checks against API-returned metadata: returned byte length, calculated CRC32 and calculated SHA-256. It is not yet sufficient for a full end-to-end PASS because:
+- the SQL metadata-only output has not been reviewed to confirm operator/template linkage and `ENROLLMENT_STORED` audit event;
+- direct comparison with the original pre-save React CRC32 and SHA-256 values has not been evidenced in the supplied output.
+
+P8.6 may be closed as full PASS after these metadata and original-digest checks are confirmed. Do not repeat the POST save or alter the sensor merely to obtain this evidence.
 
 ## Safety
 
