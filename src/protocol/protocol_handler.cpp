@@ -47,6 +47,7 @@ void addCapabilities(JsonObject data) {
   commands.add("GET_INFO");
   commands.add("GET_STATUS");
   commands.add("GET_CAPABILITIES");
+  commands.add("GET_TEMPLATE_COUNT");
 
   JsonArray features = data["features"].to<JsonArray>();
   features.add("usb_cdc");
@@ -55,6 +56,7 @@ void addCapabilities(JsonObject data) {
   features.add("r503_status");
   features.add("event_protocol");
   features.add("finger_presence_events");
+  features.add("template_count_read");
 
   data["fingerprint_template_read"] = false;
   data["fingerprint_template_write"] = false;
@@ -135,6 +137,16 @@ bool handleLine(const String &line, String &responseLine,
     data["wakeup_gpio6"] = deviceStatus.wakeupPinLow ? "low" : "high";
   } else if (strcmp(command, "GET_CAPABILITIES") == 0) {
     addCapabilities(data);
+  } else if (strcmp(command, "GET_TEMPLATE_COUNT") == 0) {
+    if (!deviceStatus.sensorReady) {
+      response["status"] = "error";
+      data["code"] = "SENSOR_UNAVAILABLE";
+    } else if (!deviceStatus.templateCountKnown) {
+      response["status"] = "error";
+      data["code"] = "SENSOR_READ_FAILED";
+    } else {
+      data["template_count"] = deviceStatus.templateCount;
+    }
   } else {
     response["status"] = "error";
     data["code"] = "UNKNOWN_COMMAND";
