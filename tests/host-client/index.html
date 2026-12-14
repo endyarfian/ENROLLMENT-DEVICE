@@ -18,7 +18,7 @@
 </head>
 <body>
   <h1>A.T.O.M. · Host Test Client</h1>
-  <div class="muted">P6.5-A · Web Serial connection & HELLO handshake · Protocol 1.0</div>
+  <div class="muted">P6.5-A/B · Web Serial host integration · Protocol 1.0</div>
 
   <section class="panel">
     <div>Connection: <span id="connection" class="status">Disconnected</span></div>
@@ -34,7 +34,12 @@
     <button data-command="GET_STATUS" disabled>GET_STATUS</button>
     <button data-command="GET_CAPABILITIES" disabled>GET_CAPABILITIES</button>
     <button data-command="GET_TEMPLATE_COUNT" disabled>GET_TEMPLATE_COUNT</button>
-    <p class="muted">Perintah ini hanya membaca status. Tidak ada perintah enrollment, commit, atau penghapusan template pada halaman P6.5-A.</p>
+    <button data-command="GET_NEXT_AVAILABLE_SLOT" disabled>GET_NEXT_AVAILABLE_SLOT</button>
+    <div class="muted">Inspect slot (read-only):</div>
+    <button data-command="GET_TEMPLATE_INFO" data-slot="1" disabled>Inspect slot 1</button>
+    <button data-command="GET_TEMPLATE_INFO" data-slot="2" disabled>Inspect slot 2</button>
+    <button data-command="GET_TEMPLATE_INFO" data-slot="3" disabled>Inspect slot 3</button>
+    <p class="muted">Semua tombol di sini hanya membaca status. Tidak ada perintah enrollment, commit, atau penghapusan template.</p>
   </section>
 
   <section class="panel">
@@ -187,8 +192,9 @@
   document.querySelectorAll("[data-command]").forEach(button => {
     button.addEventListener("click", async () => {
       const command = button.dataset.command;
+      const data = button.dataset.slot ? { slot:Number(button.dataset.slot) } : {};
       try {
-        const response = await sendCommand(command);
+        const response = await sendCommand(command, data);
         if (response.status !== "ok") log(command + " ERROR", response.data, "err");
       } catch (e) { log(command + " FAILED", e.message, "err"); }
     });
