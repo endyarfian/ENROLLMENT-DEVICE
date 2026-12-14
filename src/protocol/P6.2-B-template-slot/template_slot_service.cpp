@@ -1,6 +1,7 @@
 #include "template_slot_service.h"
 
 #include <ArduinoJson.h>
+#include <cstring>
 #include "../protocol_types.h"
 
 namespace AtomicProtocol {
@@ -20,6 +21,9 @@ bool parseRequestedSlot(const String &line, uint16_t &slot) {
       request["type"] != "command" ||
       request["protocol"] != PROTOCOL_VERSION ||
       !request["id"].is<const char *>() ||
+      request["id"].as<const char *>() == nullptr ||
+      strlen(request["id"].as<const char *>()) == 0 ||
+      strlen(request["id"].as<const char *>()) > MAX_COMMAND_ID_LENGTH ||
       request["command"] != "GET_TEMPLATE_INFO" ||
       !request["data"].is<JsonObject>() ||
       !request["data"]["slot"].is<uint16_t>()) {
@@ -37,7 +41,8 @@ bool readIndexPage(Adafruit_Fingerprint &finger, uint8_t page,
       FINGERPRINT_COMMANDPACKET, sizeof(commandData), commandData);
   finger.writeStructuredPacket(command);
 
-  Adafruit_Fingerprint_Packet response(FINGERPRINT_ACKPACKET, 0, nullptr);
+  uint8_t emptyData = 0;
+  Adafruit_Fingerprint_Packet response(FINGERPRINT_ACKPACKET, 0, &emptyData);
   if (finger.getStructuredPacket(&response) != FINGERPRINT_OK) return false;
   if (response.type != FINGERPRINT_ACKPACKET ||
       response.length != INDEX_ACK_LENGTH ||
