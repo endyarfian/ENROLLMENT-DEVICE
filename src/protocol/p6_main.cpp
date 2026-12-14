@@ -1,5 +1,5 @@
 // A.T.O.M. Enrollment Protocol - P6 firmware entry point.
-// Stage-specific modules live in P6.1-A through P6.2-B directories.
+// Stage-specific modules live in P6.1-A through P6.2-C directories.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -14,6 +14,7 @@
 #include "P6.1-C-events/device_event_manager.h"
 #include "P6.2-A-template-count/template_count_service.h"
 #include "P6.2-B-template-slot/template_slot_service.h"
+#include "P6.2-C-slot-allocation/slot_allocation_service.h"
 
 namespace {
 HardwareSerial FingerSerial(1);
@@ -27,7 +28,8 @@ uint32_t lastFingerPollAt = 0;
 constexpr uint32_t FINGER_POLL_INTERVAL_MS = 150;
 
 AtomicProtocol::DeviceStatus deviceStatus = {
-    false, false, false, false, false, false, false, 0, false, 0, false
+    false, false, false, false, false, false, false, 0,
+    false, 0, false, false, 0
 };
 
 void emitError(const char *code) {
@@ -48,6 +50,7 @@ void processReceivedLine(const String &line) {
 
   AtomicProtocol::refreshTemplateCountForRequest(line, finger, deviceStatus);
   AtomicProtocol::refreshTemplateSlotForRequest(line, finger, deviceStatus);
+  AtomicProtocol::refreshNextAvailableSlotForRequest(line, finger, deviceStatus);
 
   String response;
   response.reserve(512);
