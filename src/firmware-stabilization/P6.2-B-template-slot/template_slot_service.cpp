@@ -8,7 +8,6 @@ namespace AtomicProtocol {
 namespace {
 
 constexpr uint8_t READ_INDEX_TABLE = 0x1F;
-constexpr uint16_t MAX_PROTOCOL_SLOT = 1023;
 constexpr uint16_t INDEX_PAGE_SIZE = 256;
 constexpr uint8_t INDEX_BYTES_PER_PAGE = 32;
 constexpr uint8_t INDEX_ACK_LENGTH = 35; // status + 32-byte bitmap + checksum
@@ -79,6 +78,8 @@ void refreshTemplateSlotForRequest(const String &line,
   status.templateSlotOccupied = false;
 
   if (!status.sensorReady) return;
+  if (finger.getParameters() != FINGERPRINT_OK ||
+      !isValidTemplateSlot(slot, finger.capacity)) return;
 
   const uint8_t page = static_cast<uint8_t>(slot / INDEX_PAGE_SIZE);
   const uint16_t slotInPage = slot % INDEX_PAGE_SIZE;
