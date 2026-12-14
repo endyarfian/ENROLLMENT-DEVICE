@@ -43,7 +43,7 @@ Operator lifecycle, SIM-expiry business policy, duplicate enrollment rules, oper
 
 The user supplied `P8_6_RESULT: 'PASS'` from the PowerShell retrieval script. The script computes the retrieved byte length, CRC32 and SHA-256 and compares them with metadata returned by the API. This is a successful script result for those checks, but it does not alone establish direct equality with the original React pre-save digests.
 
-The SQL metadata query was reportedly executed, but its output has not been provided for review. Confirm operator/template linkage, 1536-byte length, CRC32/SHA-256 fields, source slot and `ENROLLMENT_STORED` audit event before closing P8.6 fully. Never request or share `template_data`, Base64 or raw biometric bytes.
+The SQL metadata query confirms operator 1 (`paijo`) is linked to template 1, length 1536, format `r503-template-1536-byte-v1`, CRC32 `FDF00704` (matching slot-1 export `0xFDF00704`), source slot 1 and `ENROLLMENT_STORED` audit event with a request UUID. The SHA-256 field is populated, but phpMyAdmin truncated the HEX display. Never request or share `template_data`, Base64 or raw biometric bytes. P8.6 is PASS for the exercised checks.
 
 ## Static source/configuration review
 
@@ -72,7 +72,7 @@ Reviewed on GitHub `main`:
 
 ## Release disposition
 
-**P8 is functionally validated through the exercised P8.5 save workflow. P8.6 has a successful read-back script result, but final evidence review remains open for SQL metadata/audit and original-digest comparison.**
+**P8.1–P8.6 are PASS for the documented and exercised test scopes.** P8.6 read-back script and SQL metadata/audit query both passed the checks described above. The full SHA-256 HEX value was truncated in the phpMyAdmin display, but the script independently reported SHA-256 verification against API-returned metadata.
 
 No P9 business-feature milestone is required for the user's stated responsibility. After the remaining P8.6 evidence is reviewed, this device communication scope can be handed off as complete.
 
