@@ -9,11 +9,11 @@ Stabilize the host session lifecycle over USB CDC. The authorization model is Op
 - `SessionManager::deactivate()` sets the active flag to false.
 - The P7 entry point is `src/firmware-stabilization/p7_main.cpp`.
 - Session teardown no longer polls `if (Serial)` on every loop iteration. On ESP32-C3 USB Serial/JTAG, the boolean connection state may transiently report false while the Web Serial host is still exchanging protocol traffic; the previous polling implementation could deactivate a valid session immediately after HELLO.
-- P7 now registers the Arduino-ESP32 `HWCDC` `ARDUINO_HW_CDC_BUS_RESET_EVENT` callback. The callback only sets a volatile flag; the main loop consumes it and deactivates the session, clears volatile enrollment preparation/capture state, and resets session-scoped finger events.
-- The reset handler does not issue any R503 template command.
-- A USB bus reset while no session is active is ignored.
+- P7 now checks `HWCDC::isPlugged()` for USB Serial/JTAG host presence. This is distinct from `if (Serial)`: `HWCDC::operator bool()` checks CDC connection/activity state, while `HWCDC::isPlugged()` checks whether the USB host is physically present. The old operator-bool polling caused the observed HELLO-then-PING `SESSION_REQUIRED` failure.
+- When the physical USB host is absent and a session is active, the main loop deactivates the session, clears volatile enrollment preparation/capture state, and resets session-scoped finger events.
+- The physical-detach handler does not issue any R503 template command.
 
-**Important transport limitation:** a physical USB bus reset/unplug is detectable through this event. Closing a Web Serial port in the browser while leaving the USB cable connected is not necessarily a USB bus reset and is not guaranteed to trigger this callback. A graceful browser close needs an explicit protocol GOODBYE command from the host client, or a separately designed session lease. Do not claim browser-port-close teardown is verified by this change.
+**Important transport limitation:** this authorization model follows physical USB host presence. Closing a Web Serial port in the browser while leaving the USB cable connected does not necessarily remove the USB host and therefore does not necessarily end the firmware session. If graceful browser-port-close teardown is required, add an explicit protocol GOODBYE command to the host client or design a separate session lease. Do not claim browser-port-close teardown is verified by this change.
 
 ## P7.2-B — Central command authorization and event isolation
 
@@ -24,7 +24,7 @@ Implemented in the isolated P7 source tree:
 - The HELLO response must pass protocol validation and match the request ID before SessionManager activates the session.
 - Invalid HELLO requests do not activate the session.
 - DeviceEventManager::resetSessionEvents() clears pending fingerprint transitions and the previous finger-state baseline.
-- Session event state is reset on a detected USB bus reset and again after a successful HELLO. One-time boot readiness/warning event flags are preserved.
+- Session event state is reset when physical USB host presence is lost and again after a successful HELLO. One-time boot readiness/warning event flags are preserved.
 - The gate error echoes a bounded, valid request ID when one is available; malformed or overlong IDs are not echoed.
 
 These changes are RAM/session handling only. They do not store, overwrite, search, load, or delete permanent fingerprint templates.
