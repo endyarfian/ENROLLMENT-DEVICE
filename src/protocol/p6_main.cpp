@@ -179,7 +179,10 @@ void pollFingerPresence() {
   deviceStatus.fingerPresent = currentPresent;
   AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
   AtomicProtocol::observeFingerprintPresence(true, currentPresent);
-  events.updateFingerPresence(currentPresent, true, session.isActive());
+  const bool fingerprintEventsEnabled =
+      !AtomicProtocol::isR503LedFeedbackActive(now);
+  events.updateFingerPresence(currentPresent, true, session.isActive(),
+                              fingerprintEventsEnabled);
 }
 } // namespace
 
