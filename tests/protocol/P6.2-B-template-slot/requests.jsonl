@@ -1,4 +1,5 @@
 {"type":"command","protocol":"1.0","id":"p62b-slot1-001","command":"GET_TEMPLATE_INFO","data":{"slot":1}}
 {"type":"command","protocol":"1.0","id":"p62b-slot-empty-002","command":"GET_TEMPLATE_INFO","data":{"slot":2}}
 {"type":"command","protocol":"1.0","id":"p62b-count-003","command":"GET_TEMPLATE_COUNT","data":{}}
-{"type":"command","protocol":"1.0","id":"p62b-invalid-004","command":"GET_TEMPLATE_INFO","data":{"slot":0}}
+{"type":"command","protocol":"1.0","id":"p62b-capabilities-004","command":"GET_CAPABILITIES","data":{}}
+{"type":"command","protocol":"1.0","id":"p62b-invalid-005","command":"GET_TEMPLATE_INFO","data":{"slot":0}}
