@@ -129,6 +129,17 @@ void pollUsbSerial() {
   processReceivedLine(line);
 }
 
+// USB CDC connection loss ends the host session and discards only volatile
+// enrollment state. No sensor template command is issued here.
+void handleUsbConnectionState() {
+  if (Serial) return;
+  if (!session.isActive()) return;
+
+  session.deactivate();
+  AtomicProtocol::resetEnrollmentPreparation();
+  AtomicProtocol::resetFingerprintCapture();
+}
+
 void initializeHardware() {
   Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
   deviceStatus.oledReady = oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
@@ -194,6 +205,7 @@ void setup() {
 }
 
 void loop() {
+  handleUsbConnectionState();
   pollUsbSerial();
   pollFingerPresence();
   events.serviceFingerEvents(session.isActive());
