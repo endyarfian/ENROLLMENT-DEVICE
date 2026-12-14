@@ -2,7 +2,7 @@
 
 The P6 firmware is organized by implementation milestone. Each milestone folder
 contains the source module responsible for that capability. The top-level
-`p6_main.cpp` is the single firmware entry point and coordinates the modules.
+p6_main.cpp is the single firmware entry point and coordinates the modules.
 
 ## Source layout
 
@@ -21,9 +21,12 @@ src/protocol/
 ├── P6.1-C-events/
 │   ├── device_event_manager.h
 │   └── device_event_manager.cpp
-└── P6.2-A-template-count/
-    ├── template_count_service.h
-    └── template_count_service.cpp
+├── P6.2-A-template-count/
+│   ├── template_count_service.h
+│   └── template_count_service.cpp
+└── P6.2-B-template-slot/
+    ├── template_slot_service.h
+    └── template_slot_service.cpp
 ```
 
 ## Responsibility by milestone
@@ -34,29 +37,24 @@ src/protocol/
 | P6.1-B Handshake & Status | Validate successful HELLO response before opening the protocol session |
 | P6.1-C Events | DEVICE_READY / DEVICE_WARNING and edge-triggered finger presence events |
 | P6.2-A Template Count | Read-only R503 template count query |
+| P6.2-B Template Slot | Read-only R503 template index table inspection using instruction 0x1F |
 | Common protocol handler | Validate JSON command envelopes and create command responses |
-| `p6_main.cpp` | Hardware initialization and coordination; the only P6 firmware entry point |
+| p6_main.cpp | Hardware initialization and coordination; the only P6 firmware entry point |
 
 ## Build
 
-Build the P6 environment from the repository root:
-
 ```powershell
 pio run -e p6
-```
-
-Upload:
-
-```powershell
 pio run -e p6 -t upload
 ```
 
-The P6 PlatformIO source filter includes `src/protocol/` recursively. Do not add
-another `setup()` or `loop()` in a milestone module. Add reusable classes or
-functions and call them from `p6_main.cpp`.
+The P6 PlatformIO source filter includes src/protocol/ recursively. Do not add
+another setup() or loop() in a milestone module. Add reusable classes or
+functions and call them from p6_main.cpp.
 
 ## Safety boundary
 
-P6.2-A only queries the template count. It does not read template data, create,
-search, load, store, overwrite, or delete fingerprint templates. Template
-write/delete capabilities remain disabled.
+P6.2-A reads only the template count. P6.2-B reads only the R503 template index
+bitmap (slot occupancy metadata); it does not upload or download fingerprint
+template contents, create, search, load, store, overwrite, or delete templates.
+Template-content read/write/delete capabilities remain disabled.
