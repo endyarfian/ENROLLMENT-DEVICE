@@ -10,6 +10,7 @@ namespace AtomicProtocol {
 // character buffers only. This module never creates or stores a model.
 bool handleFingerprintCapture(const String &line, String &responseLine,
                               Adafruit_Fingerprint &finger,
+                              const DeviceStatus &status,
                               bool protocolSessionActive);
 void observeFingerprintPresence(bool known, bool present);
 void resetFingerprintCapture();
