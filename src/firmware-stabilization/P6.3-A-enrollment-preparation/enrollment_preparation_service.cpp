@@ -70,7 +70,9 @@ bool findFirstEmptySlot(Adafruit_Fingerprint &finger, uint16_t &slot) {
 
   uint8_t cachedPage = 0xFF;
   uint8_t bitmap[INDEX_BYTES_PER_PAGE] = {};
-  for (uint16_t candidate = 1; candidate <= maxSlot; ++candidate) {
+  for (uint16_t candidate = 1;
+       candidate <= maxSlot && isValidTemplateSlot(candidate, capacity);
+       ++candidate) {
     const uint8_t page = static_cast<uint8_t>(candidate / INDEX_PAGE_SIZE);
     if (page != cachedPage) {
       if (!readPage(finger, page, bitmap)) return false;
