@@ -2,23 +2,23 @@
 
 ## Current milestone
 
-**P6 protocol/host integration validation complete. P7 stabilization hardware regression passed for the executed test scope.**
+**P6 protocol/host integration validation complete. P7 stabilization hardware regression passed for the executed test scope. P8 — Data Communication has been defined; implementation has not started.**
 
-The firmware identity returned by the latest P7 host tests was `1.0.0-dev`. This is a development build identity, not a production release designation.
+Latest firmware identity: `1.0.0-dev` (development, not production). `device_id: null` remains valid for local operation.
 
 ## Hardware baseline
 
 - ESP32-C3 SuperMini, 16-pin variant.
 - 0.96-inch I²C OLED.
 - GROW R503 fingerprint sensor with WAKEUP.
-- USB CDC host connection at 115200 baud.
-- Host Test Client at `tests/host-client/`.
+- USB CDC at 115200 baud; R503 UART at 57600 baud.
+- Host Test Client: `tests/host-client/`.
 
 ## Latest observed fingerprint database state
 
-P7.7 read-only verification after USB reconnect returned:
+P7.7 read-only verification:
 
-| Check | Observed result |
+| Check | Result |
 |---|---|
 | Template count | 2 |
 | Slot 1 | Occupied |
@@ -26,58 +26,80 @@ P7.7 read-only verification after USB reconnect returned:
 | Slot 3 | Empty |
 | Next available slot | 3 |
 
-This matches the preserved P6.5 baseline. Slots 1 and 2 remain intact; slot 3 remains available. No persistent fingerprint operation was used in P7.7.
+Slots 1 and 2 remain intact; slot 3 remains available.
 
 ## P6 validation summary
 
-| Stage | Scope | Recorded result |
+| Stage | Scope | Result |
 |---|---|---|
 | P6.1 | JSON Lines, handshake/status, events | Passed in supplied tests |
-| P6.2 | Template count, slot status, slot allocation | Passed in supplied tests |
-| P6.3 | Enrollment preparation, image capture/conversion, template enrollment capability | Passed in supplied tests |
-| P6.4 | Lifecycle/recovery, R503 LED feedback, protocol robustness | Passed in supplied tests, with documented coverage caveat |
-| P6.5 | Browser Web Serial, host commands, events, enrollment prepare/capture/cancel, USB recovery | Full pass for exercised matrix |
+| P6.2 | Template count, slot status, allocation | Passed in supplied tests |
+| P6.3 | Enrollment preparation, capture/conversion, enrollment capability | Passed in supplied tests |
+| P6.4 | Lifecycle/recovery, R503 LED feedback, protocol robustness | Passed with documented coverage caveat |
+| P6.5 | Browser Web Serial, host commands/events, prepare/capture/cancel, USB recovery | Full pass for exercised matrix |
 
-### P6.5 details
-
-- Web Serial opened COM7 at 115200 baud.
-- HELLO returned device type `ATOMIC_ENROLLMENT_DEVICE`, hardware `ESP32-C3`, protocol `1.0`, state `ready`.
-- PING, GET_INFO, GET_STATUS, GET_CAPABILITIES, template count, slot inspection, and next-slot discovery returned expected responses.
-- DEVICE_READY, FINGER_DETECTED, and FINGER_REMOVED events were observed.
-- ENROLL_PREPARE selected slot 3 with `persistent:false`; both capture steps succeeded with `persistent:false`; ENROLL_CANCEL returned `cancelled:true`.
-- USB disconnect was detected; reconnect, HELLO, DEVICE_READY, PING, and GET_INFO succeeded.
-- Final read-only verification confirmed count 2, slots 1 and 2 occupied, slot 3 empty, next slot 3.
-
-### Known log behavior
-
-At initial USB connection, the ESP32-C3 ROM banner `ESP-ROM:esp32c3-api1-20210207` was sometimes classified by the browser client as invalid JSON. The subsequent HELLO response and protocol session succeeded. Treat the ROM banner as boot text, not a protocol JSON message.
+P6.5 used COM7 at 115200 baud. HELLO returned device type `ATOMIC_ENROLLMENT_DEVICE`, hardware `ESP32-C3`, protocol `1.0`, state `ready`. The user verified count 2, slots 1 and 2 occupied, slot 3 empty, next slot 3. ROM boot text may appear as invalid JSON before HELLO; it is not a JSON Lines message.
 
 ## P7 stabilization and build status
 
-P7 is a stabilization track for the existing P6 firmware, not a feature-development release. See [P7 stabilization status](../tests/P7-Firmware-Stabilization/README.md) and the [P7.7 hardware regression report](../tests/P7-Firmware-Stabilization/P7.7-hardware-regression/README.md).
+P7 is stabilization of the P6 firmware, not a feature-development release. See [P7 status](../tests/P7-Firmware-Stabilization/README.md) and [P7.7 hardware regression](../tests/P7-Firmware-Stabilization/P7.7-hardware-regression/README.md).
 
-- P7.1–P7.5 source/configuration audits are documented in their phase reports.
-- P7.2 USB host-absence detection uses a 1,000 ms debounce to prevent transient SOF-presence gaps from prematurely deactivating a session.
-- After pulling commit `70d7cb1bc037cd75195897d999a836d4a1917dd2`, the user successfully built both environments:
-  - P6: SUCCESS, 3.462 s; RAM 15,884 B (4.8%); flash 389,595 B (29.7%).
-  - P7: SUCCESS, 9.749 s; RAM 15,892 B (4.8%); flash 390,479 B (29.8%).
+- P7.1–P7.5 audits are documented.
+- P7.2 USB host-absence detection uses a 1,000 ms debounce.
+- After commit `70d7cb1bc037cd75195897d999a836d4a1917dd2`, user build results:
+  - P6 SUCCESS, 3.462 s; RAM 15,884 B (4.8%); flash 389,595 B (29.7%).
+  - P7 SUCCESS, 9.749 s; RAM 15,892 B (4.8%); flash 390,479 B (29.8%).
 - P7.6 release build verification: PASS for compile/image generation.
-- P7.7 hardware regression: PASS for the executed scope:
-  - HELLO/DEVICE_READY, PING, GET_INFO, GET_STATUS, GET_CAPABILITIES.
-  - Session remained active through approximately 9 minutes of idle time.
-  - USB device loss was detected; reconnect and a new HELLO/session succeeded.
-  - Read-only template count and slot checks matched the baseline.
-  - Firmware-reported OLED, R503, and R503 LED readiness were `ok`.
-- The earlier P6.5-C hardware test observed FINGER_DETECTED and FINGER_REMOVED; these events were not repeated in the supplied P7.7 log.
-- P7.7 did not verify browser-only logical port close while the physical USB host remains attached.
-- Production firmware identity remains `1.0.0-dev` and `device_id: null` pending approved provisioning and release-version policy.
-- PlatformIO remains `default_envs = p6`.
+- P7.7 hardware regression: PASS for executed scope: HELLO/DEVICE_READY, PING, GET_INFO, GET_STATUS, GET_CAPABILITIES, approximately 9 minutes idle, USB loss/reconnect/new HELLO, and read-only template integrity.
+- P7.7 did not test browser-only logical port close while physical USB host remains attached.
+- P7.3 hardware fault injection remains unverified.
+- PlatformIO default remains `p6`.
+
+## P8 — Data Communication
+
+**Status:** Defined; no P8 firmware, Front-End, API, or database implementation has been performed.
+
+### Agreed objective
+
+`R503 → ESP32-C3 export → USB CDC → React Front-End → local Node.js API → PostgreSQL (Laragon) → retrieve and verify integrity`.
+
+### Agreed architecture
+
+- All Enrollment Device and planned Fleet Device sensors use GROW R503.
+- P8 is limited to template export, React receipt, local PostgreSQL persistence, and retrieval/integrity validation.
+- Front-End: React + Vite + TypeScript using Web Serial.
+- Backend: local Node.js + TypeScript REST API. React must not connect directly to PostgreSQL.
+- Database: PostgreSQL running locally under Laragon.
+- Firmware communicates over USB only; it does not connect directly to PostgreSQL, Supabase, or internet.
+- Backend registration is not required for local device operation; `device_id: null` is valid.
+- Fleet Device hardware is not available and is not a P8 dependency.
+- Fleet import, MQTT, whitelist assignment, Supabase production, Edge Functions, Tauri packaging, SQLite offline queue, and Vercel deployment are outside P8.
+
+### P8 stages
+
+1. **P8.1 — R503 Template Export Feasibility:** audit the exact pinned library and firmware; establish a read-only export method and transfer constraints.
+2. **P8.2 — Firmware Template Export:** implement a session-protected, bounded export protocol after feasibility is established.
+3. **P8.3 — React Front-End:** Web Serial, template reception/reassembly, integrity verification, operator metadata.
+4. **P8.4 — Local API + PostgreSQL:** Node.js API stores template bytes as BYTEA plus metadata/audit.
+5. **P8.5 — End-to-End Test:** export → USB → React → API → PostgreSQL → retrieve → compare bytes/checksum.
+
+### Safety
+
+- Preserve slots 1 and 2; slot 3 remains empty.
+- P8.1 is read-only. No `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()`.
+- Do not upload changed firmware without explicit authorization.
+- Treat templates as sensitive biometric data. Do not expose raw bytes in normal list responses or browser logs.
+- Confirm template format/length from actual library/protocol evidence; sensor model alone does not prove compatibility.
+
+See [P8 plan](../tests/P8-Data-Communication/README.md).
+
+## P7.5 identity policy clarification
+
+The earlier backend-provisioned device-ID workflow was a proposal, not an implemented requirement. The user's later decision is that local USB operation and enrollment/export must not require backend registration. Keep `device_id: null` valid. Optional inventory registration is separate. Supabase authentication belongs to the Front-End/backend layer, not ESP32 firmware.
 
 ## Release gates
 
-1. Approve production device-ID provisioning and firmware version/build metadata policy.
-2. Resolve the P7.5 production identity/version findings before production release.
-3. Keep `default_envs = p6` until P7 release approval.
-4. Preserve fingerprint slots 1 and 2. No persistent enrollment, overwrite, delete, or database clear without explicit authorization.
-
-Successful compilation and the executed P7.7 hardware regression do not by themselves constitute production release approval.
+- Keep `default_envs = p6` until explicit release approval.
+- Preserve slots 1 and 2.
+- No persistent fingerprint operation or firmware upload without explicit user authorization.
+- A build pass is not a hardware pass; template export is proven only with actual bytes and integrity evidence.
