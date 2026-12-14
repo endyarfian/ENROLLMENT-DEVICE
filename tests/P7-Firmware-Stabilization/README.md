@@ -16,9 +16,23 @@ P7 is a stabilization track for the existing P6 firmware. It introduces no produ
 | P7.2 | USB CDC & protocol session security | Source implementation and P6/P7 builds pass; hardware verification pending |
 | P7.3 | Enrollment state & recovery audit | Static audit complete; one HIGH finding corrected; P6/P7 builds pass; hardware verification pending |
 | P7.4 | R503, OLED & error recovery audit | R503 bounded recovery and LED diagnostics implemented; OLED boot-only limitation documented; user-supplied P6/P7 builds PASS; hardware verification pending |
-| P7.5 | Production configuration & device identity | Static audit complete; documentation refreshed and versions pinned; clean-build verification and identity/version decisions pending |
-| P7.6 | Release build verification | Planned |
-| P7.7 | Hardware regression test | Planned |
+| P7.5 | Production configuration & device identity | Static audit complete; pinned dependency configuration verified by successful P6/P7 builds; production identity/version decisions remain open |
+| P7.6 | Release build verification | P6 and P7 builds PASS with pinned dependencies on 2026-12-14; hardware regression pending |
+| P7.7 | Hardware regression test | Pending explicit firmware-upload authorization and hardware test |
+
+## Build evidence — 2026-12-14
+
+| Metric | P6 | P7 |
+|---|---:|---:|
+| PlatformIO platform | espressif32 9.0.0 | espressif32 9.0.0 |
+| Arduino framework | 4.0.0 | 4.0.0 |
+| Libraries | GFX 2.0.1; SSD1306 2.5.18; BusIO 1.17.4; Fingerprint 2.1.4; ArduinoJson 7.4.3 | Same pinned versions |
+| RAM | 15,884 B (4.8%) | 15,884 B (4.8%) |
+| Flash | 389,595 B (29.7%) | 390,419 B (29.8%) |
+| Duration | 70.224 s | 72.977 s |
+| Result | SUCCESS | SUCCESS |
+
+P6 compiled from `src/protocol/`; P7 compiled from `src/firmware-stabilization/`. Both produced ESP32-C3 firmware images. This is build verification only, not hardware validation or production release approval.
 
 ## Safety rules
 
