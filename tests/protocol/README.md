@@ -24,5 +24,6 @@ tests are described in the relevant README.
 - P6.3-B — two-image fingerprint capture and feature conversion (volatile buffers only)
 - P6.3-C — create a model and store it in the re-verified prepared empty slot (first persistent write)
 - P6.4-A — enrollment cancellation and volatile state reset lifecycle
+- P6.4-B — R503 bi-color Aura LED feedback
 
 The JSONL fixtures are manual serial test vectors, not an automated test runner.
