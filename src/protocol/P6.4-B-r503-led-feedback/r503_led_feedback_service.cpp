@@ -15,7 +15,8 @@ namespace {
 // BI-color approximation:
 // BLUE, BLUE, PURPLE, PURPLE, PURPLE, RED, RED,
 // RED, PURPLE, PURPLE, PURPLE, BLUE, then repeat.
-constexpr uint8_t LED_SPEED = 100; // Slower idle breathing than the previous value (40).
+constexpr uint8_t IDLE_LED_SPEED = 100; // Previous idle breathing speed: 40.
+constexpr uint8_t FEEDBACK_LED_SPEED = 40; // Preserve success/failure flash behavior.
 constexpr uint8_t LED_FLASH_COUNT = 2;
 constexpr uint32_t IDLE_COLOR_STEP_MS = 5000UL;
 constexpr uint32_t LED_FLASH_DURATION_MS = 10000UL;
@@ -63,14 +64,14 @@ void setIdleColor(Adafruit_Fingerprint &finger, uint32_t now,
   touchLedActive = false;
   if (resetSequence) idleSequenceIndex = 0;
 
-  setAura(finger, FINGERPRINT_LED_BREATHING, LED_SPEED,
+  setAura(finger, FINGERPRINT_LED_BREATHING, IDLE_LED_SPEED,
           IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], 0);
   nextIdleColorAt = now + IDLE_COLOR_STEP_MS;
 }
 
 void advanceIdleColor(Adafruit_Fingerprint &finger, uint32_t now) {
   idleSequenceIndex = (idleSequenceIndex + 1U) % IDLE_SEQUENCE_LENGTH;
-  setAura(finger, FINGERPRINT_LED_BREATHING, LED_SPEED,
+  setAura(finger, FINGERPRINT_LED_BREATHING, IDLE_LED_SPEED,
           IDLE_BICOLOR_SEQUENCE[idleSequenceIndex], 0);
   nextIdleColorAt = now + IDLE_COLOR_STEP_MS;
 }
@@ -132,7 +133,7 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
   if (!initialized) return;
 
   const uint8_t color = (success && !cancelled) ? COLOR_BLUE : COLOR_RED;
-  if (!setAura(finger, FINGERPRINT_LED_FLASHING, LED_SPEED, color,
+  if (!setAura(finger, FINGERPRINT_LED_FLASHING, FEEDBACK_LED_SPEED, color,
                LED_FLASH_COUNT)) {
     return;
   }
