@@ -688,3 +688,21 @@ Repository inspection on `main` confirms:
 - API setup, SQL import instructions, payload shape and endpoint contract are documented in `apps/enrollment-api/README.md`.
 - Source implementation has been committed to `main`, but has NOT yet been installed, built or tested on the user's machine. Do not claim API build, XAMPP connection or database persistence passed.
 - Next gate: user pulls latest `main`, imports `schema.sql` through phpMyAdmin, installs API dependencies, runs typecheck/build and `/health`; fix any reported errors before integrating React.
+
+### P8.5 user-confirmed backend validation and React API integration — 15 December 2026
+
+User supplied local PowerShell evidence:
+- `GET http://127.0.0.1:3001/health` returned `{status: ok, service: atomic-enrollment-api, database: connected}`.
+- `npm run typecheck` in `apps/enrollment-api/` completed without TypeScript errors.
+- `npm run build` in `apps/enrollment-api/` completed successfully.
+- `npm run dev` started API at `http://127.0.0.1:3001`.
+- This confirms backend typecheck/build and API-to-database connectivity. It does not prove schema inserts or template persistence/retrieval.
+
+React P8.5 integration committed:
+- Added `apps/enrollment-web/src/lib/api.ts`, a separate HTTP client with `VITE_API_BASE_URL` defaulting to `http://127.0.0.1:3001`.
+- Added `apps/enrollment-web/src/vite-env.d.ts` for Vite environment typing.
+- Updated `App.tsx`: after read-only export and local CRC32/SHA-256 verification, user can explicitly press `Save enrollment to database`. The request contains operator name, SIM validity, device ID (nullable), selected sensor slot, template format/length, CRC32, SHA-256 and Base64 bytes.
+- On successful save, the retained browser template byte buffer is zeroed and released; UI keeps only verification metadata and database IDs. On failure, template remains available for retry until user clears/disconnects.
+- `protocol.ts` and `templateExport.ts` were not changed; USB communication and R503 export responsibilities remain isolated.
+- Updated frontend README and P8 milestone documentation. React frontend build and browser save/retrieval have not yet been run by the user for this integration revision.
+- P8.5 remains IN PROGRESS pending frontend build and browser API save test. P8.6 remains pending until database retrieval is compared against original template byte length, CRC32 and SHA-256. Preserve R503 slots 1 and 2; no sensor writes/deletes.
