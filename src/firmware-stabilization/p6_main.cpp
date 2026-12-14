@@ -31,6 +31,10 @@ AtomicProtocol::DeviceEventManager events;
 
 uint32_t lastFingerPollAt = 0;
 constexpr uint32_t FINGER_POLL_INTERVAL_MS = 150;
+uint32_t lastR503RecoveryAt = 0;
+constexpr uint32_t R503_RECOVERY_INTERVAL_MS = 5000;
+constexpr uint8_t R503_FAILURES_BEFORE_RECOVERY = 3;
+uint8_t consecutiveR503Failures = 0;
 
 AtomicProtocol::DeviceStatus deviceStatus = {
     false, false, false, false, false, false, false, 0,
@@ -180,6 +184,31 @@ void handleUsbConnectionState() {
   events.resetSessionEvents();
 }
 
+// Reconnect/re-verify is rate-limited. verifyPassword() and getParameters()
+// are read-only sensor commands; no template index or template data is changed.
+void attemptR503Recovery(uint32_t now) {
+  if (now - lastR503RecoveryAt < R503_RECOVERY_INTERVAL_MS) return;
+  lastR503RecoveryAt = now;
+
+  FingerSerial.end();
+  FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
+                     Pins::R503_RX, Pins::R503_TX);
+  finger.begin(HardwareConfig::R503_BAUD);
+
+  const bool verified = finger.verifyPassword();
+  const bool parametersReady =
+      verified && finger.getParameters() == FINGERPRINT_OK;
+
+  deviceStatus.sensorReady = parametersReady;
+  deviceStatus.fingerStateKnown = false;
+  deviceStatus.templateCountKnown = false;
+  deviceStatus.templateSlotKnown = false;
+  deviceStatus.nextAvailableSlotKnown = false;
+  consecutiveR503Failures = 0;
+
+  AtomicProtocol::beginR503LedFeedback(finger, parametersReady);
+}
+
 void initializeHardware() {
   Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
   deviceStatus.oledReady = oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
@@ -187,7 +216,8 @@ void initializeHardware() {
 
   FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1, Pins::R503_RX, Pins::R503_TX);
   finger.begin(HardwareConfig::R503_BAUD);
-  deviceStatus.sensorReady = finger.verifyPassword();
+  deviceStatus.sensorReady =
+      finger.verifyPassword() && finger.getParameters() == FINGERPRINT_OK;
 
   pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
@@ -208,13 +238,14 @@ void initializeHardware() {
 // getImage() only checks the temporary image buffer. It does not access stored
 // templates and does not create, search, load, store, or delete them.
 void pollFingerPresence() {
+  const uint32_t now = millis();
   if (!deviceStatus.sensorReady) {
     deviceStatus.fingerStateKnown = false;
     AtomicProtocol::observeFingerprintPresence(false, false);
     events.updateFingerPresence(false, false, session.isActive());
+    attemptR503Recovery(now);
     return;
   }
-  const uint32_t now = millis();
   if (now - lastFingerPollAt < FINGER_POLL_INTERVAL_MS) return;
   lastFingerPollAt = now;
 
@@ -223,8 +254,21 @@ void pollFingerPresence() {
     deviceStatus.fingerStateKnown = false;
     AtomicProtocol::observeFingerprintPresence(false, false);
     events.updateFingerPresence(false, false, session.isActive());
+    if (consecutiveR503Failures < R503_FAILURES_BEFORE_RECOVERY) {
+      ++consecutiveR503Failures;
+    }
+    if (consecutiveR503Failures >= R503_FAILURES_BEFORE_RECOVERY) {
+      deviceStatus.sensorReady = false;
+      deviceStatus.templateCountKnown = false;
+      deviceStatus.templateSlotKnown = false;
+      deviceStatus.nextAvailableSlotKnown = false;
+      AtomicProtocol::beginR503LedFeedback(finger, false);
+      attemptR503Recovery(now);
+    }
     return;
   }
+
+  consecutiveR503Failures = 0;
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
