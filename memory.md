@@ -427,3 +427,11 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 - Added read-only command `EXPORT_TEMPLATE` with `{slot}` request data. It calls `finger.loadModel(slot)` then `finger.getModel()`, receives two 256-byte payload packets (expected first DATA 0x02, second END_DATA 0x08), validates EF01 header, address consistency, packet length 258, and sensor packet checksum, then returns a single JSON response containing Base64 data, length 512, format marker, and CRC32. It rejects invalid slot/session/sensor/transfer errors.
 - This is an initial source implementation only. No PlatformIO build, firmware upload, or hardware export test has been performed. Packet type/order, 512-byte length, and response-size behavior must be confirmed by build and hardware tests. Do not claim the firmware works yet.
 - Next action: user pulls latest `main` and runs `pio run -e p8`; inspect compile output before considering any upload. Upload requires explicit user authorization. Preserve R503 slots 1 and 2.
+
+
+## 12C. P8 build result — 14 December 2026
+
+- User ran `pio run -e p8` locally.
+- Output: `Successfully created ESP32-C3 image`; environment p8 SUCCESS; 1 succeeded; duration 92.69 seconds.
+- Treat as user-reported successful compile/image generation only. It does not prove firmware upload or actual R503 template export. Hardware verification is still pending.
+- Next gate: request explicit authorization before uploading P8 to the ESP32-C3; then perform read-only export validation while preserving fingerprint slots 1 and 2.
