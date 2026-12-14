@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** P8.1 source feasibility documented; initial isolated P8.2 export firmware is drafted in `src/data-communication/`. Build and hardware verification are pending. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
+- **P8 — Data Communication:** revised isolated P8.2 implementation now targets the GROW R503's 1536-byte template and chunked USB transfer. Source is committed; build and hardware validation are pending. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
@@ -71,7 +71,7 @@ The existing safe client supports handshake, read-only inspection, events, and a
 
 ## Fingerprint data safety
 
-Latest read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty, next available slot 3. Preserve slots 1 and 2. P8 export feasibility is not yet proven; do not claim template bytes can be transferred until hardware evidence confirms it.
+Latest read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty, next available slot 3. Preserve slots 1 and 2. P8 export is not yet hardware-verified; do not claim successful template transfer until the 1536-byte payload passes host-side CRC32 validation.
 
 ## Development boundaries
 
