@@ -1,0 +1,4 @@
+{"type":"command","protocol":"1.0","id":"p61b-hello-001","command":"HELLO","data":{}}
+{"type":"command","protocol":"1.0","id":"p61b-info-002","command":"GET_INFO","data":{}}
+{"type":"command","protocol":"1.0","id":"p61b-status-003","command":"GET_STATUS","data":{}}
+{"type":"command","protocol":"1.0","id":"p61b-capabilities-004","command":"GET_CAPABILITIES","data":{}}
