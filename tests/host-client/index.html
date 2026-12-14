@@ -273,6 +273,7 @@
         slot,
         error: e.message,
         failure_stage: failure ? failure.failure_stage : undefined,
+        expected_packet_data_size: failure ? failure.expected_packet_data_size : undefined,
         packet_index: failure ? failure.packet_index : undefined,
         packet_type: failure ? failure.packet_type : undefined,
         packet_length: failure ? failure.packet_length : undefined,
