@@ -24,9 +24,12 @@ src/protocol/
 ├── P6.2-A-template-count/
 │   ├── template_count_service.h
 │   └── template_count_service.cpp
-└── P6.2-B-template-slot/
-    ├── template_slot_service.h
-    └── template_slot_service.cpp
+├── P6.2-B-template-slot/
+│   ├── template_slot_service.h
+│   └── template_slot_service.cpp
+└── P6.2-C-slot-allocation/
+    ├── slot_allocation_service.h
+    └── slot_allocation_service.cpp
 ```
 
 ## Responsibility by milestone
@@ -38,6 +41,7 @@ src/protocol/
 | P6.1-C Events | DEVICE_READY / DEVICE_WARNING and edge-triggered finger presence events |
 | P6.2-A Template Count | Read-only R503 template count query |
 | P6.2-B Template Slot | Read-only R503 template index table inspection using instruction 0x1F |
+| P6.2-C Slot Allocation | Read-only scan for the first available slot, bounded by sensor-reported capacity |
 | Common protocol handler | Validate JSON command envelopes and create command responses |
 | p6_main.cpp | Hardware initialization and coordination; the only P6 firmware entry point |
 
@@ -55,6 +59,8 @@ functions and call them from p6_main.cpp.
 ## Safety boundary
 
 P6.2-A reads only the template count. P6.2-B reads only the R503 template index
-bitmap (slot occupancy metadata); it does not upload or download fingerprint
-template contents, create, search, load, store, overwrite, or delete templates.
-Template-content read/write/delete capabilities remain disabled.
+bitmap (slot occupancy metadata). P6.2-C reads sensor parameters and index
+bitmap pages to identify a candidate empty slot. These stages do not upload or
+download fingerprint template contents, create, search, load, store, overwrite,
+or delete templates. A candidate slot is not reserved; a future write stage
+must re-check occupancy immediately before storing.
