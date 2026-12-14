@@ -48,6 +48,7 @@ void addCapabilities(JsonObject data) {
   commands.add("GET_CAPABILITIES");
   commands.add("GET_TEMPLATE_COUNT");
   commands.add("GET_TEMPLATE_INFO");
+  commands.add("GET_NEXT_AVAILABLE_SLOT");
 
   JsonArray features = data["features"].to<JsonArray>();
   features.add("usb_cdc");
@@ -58,11 +59,13 @@ void addCapabilities(JsonObject data) {
   features.add("finger_presence_events");
   features.add("template_count_read");
   features.add("template_slot_status_read");
+  features.add("template_slot_allocation_read");
 
   data["fingerprint_template_read"] = false;
   data["fingerprint_template_write"] = false;
   data["fingerprint_template_delete"] = false;
   data["template_slot_status_read"] = true;
+  data["template_slot_allocation_read"] = true;
 }
 
 } // namespace
@@ -160,6 +163,23 @@ bool handleLine(const String &line, String &responseLine,
         data["slot"] = slot;
         data["occupied"] = deviceStatus.templateSlotOccupied;
       }
+    }
+  } else if (strcmp(command, "GET_NEXT_AVAILABLE_SLOT") == 0) {
+    if (request["data"].size() != 0) {
+      response["status"] = "error";
+      data["code"] = "INVALID_DATA";
+    } else if (!deviceStatus.sensorReady) {
+      response["status"] = "error";
+      data["code"] = "SENSOR_UNAVAILABLE";
+    } else if (!deviceStatus.nextAvailableSlotKnown) {
+      response["status"] = "error";
+      data["code"] = "SENSOR_READ_FAILED";
+    } else if (deviceStatus.nextAvailableSlot == 0) {
+      data["available"] = false;
+      data["slot"] = nullptr;
+    } else {
+      data["available"] = true;
+      data["slot"] = deviceStatus.nextAvailableSlot;
     }
   } else {
     response["status"] = "error";
