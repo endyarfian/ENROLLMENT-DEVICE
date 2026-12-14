@@ -75,6 +75,7 @@ The existing safe client supports handshake, read-only inspection, events, and a
 Latest confirmed sensor baseline: template count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty (read-only checks before/around P8 export). P8.2/P8.3 exported and verified both occupied templates at 1536 bytes; React P8.4 repeated the core export workflow. P8.5 save to XAMPP MySQL was confirmed by the user. P8.6 retrieval script reported PASS against the API-returned metadata; the SQL relationship/audit query and comparison against the original React pre-save digests are still outstanding.
 
 Never share raw template bytes or Base64. Preserve slots 1 and 2; do not perform sensor writes/deletes during this validation.
+
 ## Development boundaries
 
 - Enrollment Device works over local USB without backend registration.
