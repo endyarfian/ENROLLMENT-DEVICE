@@ -117,6 +117,23 @@ export default function App() {
     }
   };
 
+  const refresh = async () => {
+    const client = clientRef.current;
+    if (!client || busy) return;
+    setBusy(true);
+    try {
+      await refreshDevice(client);
+      setNotice("Status perangkat berhasil diperbarui.");
+      setNoticeKind("success");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal membaca status perangkat.");
+      setNoticeKind("error");
+      appendLog("REFRESH FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const runExport = async () => {
     const client = clientRef.current;
     const slot = Number(selectedSlot);
@@ -238,7 +255,7 @@ export default function App() {
               </button>
             ) : (
               <>
-                <button className="button secondary" onClick={() => clientRef.current && refreshDevice(clientRef.current)} disabled={busy}>
+                <button className="button secondary" onClick={() => void refresh()} disabled={busy}>
                   Refresh status
                 </button>
                 <button className="button danger" onClick={() => void disconnect()} disabled={busy}>
