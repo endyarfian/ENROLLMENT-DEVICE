@@ -120,3 +120,10 @@ The earlier backend-provisioned device-ID workflow was a proposal, not an implem
 ### P8 build verification update
 
 User-reported `pio run -e p8` completed successfully: ESP32-C3 image created, 1 environment succeeded, duration 92.69 seconds. This confirms compilation/image generation only; no upload or R503 export hardware test is confirmed. P8 hardware verification remains pending.
+
+
+### P8 packet-size diagnosis update
+
+The diagnostic hardware log showed the first DATA packet with `packet_type=2` and `packet_length=130`. The earlier parser incorrectly required 258. R503 manual documentation states the packet payload size is configurable and 128 bytes by default; packet length is payload size + 2 checksum bytes. Thus 130 indicates 128 payload bytes. The Adafruit template-extractor example's two 256-byte payload packets applies to a different packet-size configuration.
+
+The P8 receiver was updated to accept bounded variable packet sizes, validate each packet's address/checksum, accumulate exactly 512 template bytes, and require an END_DATA packet. Source commit: `f353d3deb5f899d17c1ab489042064372f50735a`. This change is not yet build-verified or hardware-tested. No successful export is claimed.
