@@ -139,8 +139,11 @@ export default function App() {
     try {
       const result = await exportStoredTemplate(client, slot);
       templateRef.current = result;
-      const { bytes: _bytes, ...summary } = result;
-      setVerified(summary);
+      setVerified({
+        metadata: result.metadata,
+        crc32Hex: result.crc32Hex,
+        sha256Hex: result.sha256Hex
+      });
       setNotice("Export PASS · 1536 byte · CRC32 dan SHA-256 berhasil dihitung.");
       setNoticeKind("success");
       appendLog("EXPORT PASS · slot " + slot + " · CRC32 " + result.crc32Hex + " · SHA-256 calculated");
