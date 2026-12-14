@@ -616,3 +616,48 @@ Relevant commits for the P8.4 source sequence:
 - \`b47906adca16a00c6086e6b31cee20aed5a7306c\` — project status update.
 - \`7dd22f9398df52c443a611bef8751eaa36d4fb42\` — root README update.
 
+
+
+## 12J. P8.4 React front-end hardware validation and P8.5 handoff — 15 December 2026
+
+**P8.4 status: PASS for the tested core workflow (React browser + ESP32-C3 + R503 slots 1 and 2).** This supersedes the P8.4 pending statements in 12I.
+
+User supplied React application logs confirming:
+- USB connected at 115200 baud; HELLO handshake passed.
+- Device identity: `ATOMIC_ENROLLMENT_DEVICE`, `device_id=null`, firmware `1.0.0-dev`, protocol `1.0`, hardware `ESP32-C3`.
+- `GET_TEMPLATE_COUNT=2`; slot 1 occupied, slot 2 occupied, slot 3 empty; pre-export `GET_NEXT_AVAILABLE_SLOT=3`.
+- React exported slot 1 and slot 2 using `EXPORT_TEMPLATE`, four `READ_TEMPLATE_CHUNK` requests (384 bytes each), and `END_TEMPLATE_EXPORT`.
+- Both exports returned 1536-byte metadata, sensor packet payload size 128, 12 sensor packets, and `read_only=true`.
+- Slot 1 CRC32: `0xFDF00704`; slot 2 CRC32: `0x565EAE98`. The app calculated SHA-256 for each export; actual digest strings were not included in the supplied log.
+- Both `END_TEMPLATE_EXPORT` calls returned `released=true`.
+- Serial log output redacted all Base64 chunk payloads as `[REDACTED: BIOMETRIC DATA]`.
+- No sensor write, enrollment commit, overwrite, or delete operation was invoked.
+
+The user had already reported that the React app was successfully usable and the TypeScript build fix was committed as `4f6f4b365fe5010710437157378f07dd635baddc` (`Fix P8.4 React frontend TypeScript build errors`). The logs above confirm the hardware export path through the React application for both occupied slots.
+
+Scope caveat: this is a PASS for the exercised desktop/browser and device workflow, not a claim of cross-browser compatibility. The supplied logs do not explicitly demonstrate the manual Clear Biometric Buffer action, disconnect cleanup, or a fresh post-export sensor integrity query; those remain useful additional checks but do not block the core P8.4 export workflow. The SHA-256 values themselves were not captured in the supplied text.
+
+### Current P8 execution status
+
+| Stage | Scope | Status |
+|---|---|---|
+| P8.1 | R503 export feasibility | PASS |
+| P8.2 | ESP32-C3 read-only 1536-byte export | HARDWARE PASS for slots 1 and 2 |
+| P8.3 | HTML Host Test Client reassembly and CRC32 | PASS for slots 1 and 2 |
+| P8.4 | React + Vite + TypeScript front-end | PASS for tested core workflow; slots 1 and 2 exported with CRC32 and SHA-256 calculation |
+| P8.5 | Local Node.js + TypeScript API and PostgreSQL persistence | NEXT |
+| P8.6 | React → API → PostgreSQL → retrieval/integrity test | NOT STARTED |
+
+### P8.5 preparation findings
+
+Repository inspection on `main` confirms:
+- React app path: `apps/enrollment-web/`.
+- Existing frontend keeps verified template bytes in `VerifiedTemplate.bytes: Uint8Array` in browser memory and exposes `metadata`, `crc32Hex`, and `sha256Hex`.
+- Operator metadata currently consists of `operatorName` and `simValidUntil` local React state; it is not sent to a backend.
+- React must call a local Node.js + TypeScript API; it must never connect directly to PostgreSQL.
+- PostgreSQL is the development database under Laragon. Template binary is planned for PostgreSQL `BYTEA`; database credentials remain backend-only.
+- No API/backend directory or API integration exists in the inspected frontend package yet.
+- P8.5 must be designed around an explicit request contract, parameterized SQL, input validation, transactions, and an audit trail. Normal list/detail responses must not return biometric bytes.
+- P8.5 should persist only the already-exported template bytes and operator metadata; it must not call fingerprint sensor write/store/delete functions.
+- Keep `default_envs = p6`, preserve sensor slots 1 and 2, and do not upload firmware as part of P8.5.
+
