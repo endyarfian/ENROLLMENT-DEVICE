@@ -22,5 +22,6 @@ tests are described in the relevant README.
 - P6.2-C — read-only next available slot discovery
 - P6.3-A — read-only enrollment preparation and cancellation
 - P6.3-B — two-image fingerprint capture and feature conversion (volatile buffers only)
+- P6.3-C — create a model and store it in the re-verified prepared empty slot (first persistent write)
 
 The JSONL fixtures are manual serial test vectors, not an automated test runner.
