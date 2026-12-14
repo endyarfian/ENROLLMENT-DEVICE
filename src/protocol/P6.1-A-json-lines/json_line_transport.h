@@ -6,11 +6,11 @@ namespace AtomicProtocol {
 
 class JsonLineTransport {
 public:
-  explicit JsonLineTransport(HardwareSerial &serialPort);
+  explicit JsonLineTransport(Stream &serialPort);
   bool poll(String &line, bool &overlongLine);
 
 private:
-  HardwareSerial &serial;
+  Stream &serial;
   String rxLine;
   bool discardingOverlongLine;
 };
