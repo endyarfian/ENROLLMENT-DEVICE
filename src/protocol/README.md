@@ -20,7 +20,8 @@ src/protocol/
 ├── P6.2-C-slot-allocation/
 ├── P6.3-A-enrollment-preparation/
 ├── P6.3-B-fingerprint-capture/
-└── P6.3-C-template-enrollment/
+├── P6.3-C-template-enrollment/
+└── P6.4-B-r503-led-feedback/
 ```
 
 ## Responsibility by milestone
