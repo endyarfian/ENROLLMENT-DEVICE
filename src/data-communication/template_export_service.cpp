@@ -8,8 +8,18 @@ constexpr uint16_t TEMPLATE_PAYLOAD_SIZE = 512;
 constexpr uint16_t SENSOR_PACKET_DATA_SIZE = 256;
 constexpr uint16_t SENSOR_PACKET_LENGTH_FIELD = SENSOR_PACKET_DATA_SIZE + 2;
 constexpr uint32_t SENSOR_PACKET_TIMEOUT_MS = 5000;
+constexpr uint8_t MAX_HEADER_NOISE_BYTES = 64;
 constexpr char BASE64_TABLE[] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+struct PacketDiagnostics {
+  uint8_t type = 0;
+  uint16_t length = 0;
+  uint16_t bytesRead = 0;
+  uint16_t bytesScanned = 0;
+  uint16_t checksumReceived = 0;
+  uint16_t checksumCalculated = 0;
+};
 
 void makeResponse(const char *id, const char *status, JsonDocument &data,
                   String &out) {
@@ -31,10 +41,28 @@ void makeError(const char *id, const char *code, String &out,
   makeResponse(id, "error", data, out);
 }
 
+void makeTransferError(const char *id, const char *reason,
+                       uint8_t packetIndex, const PacketDiagnostics &diag,
+                       String &out) {
+  JsonDocument data;
+  data["code"] = "TEMPLATE_TRANSFER_INVALID";
+  data["failure_stage"] = reason;
+  data["packet_index"] = packetIndex;
+  data["packet_type"] = diag.type;
+  data["packet_length"] = diag.length;
+  data["header_bytes_scanned"] = diag.bytesScanned;
+  data["body_bytes_received"] = diag.bytesRead;
+  if (diag.checksumReceived || diag.checksumCalculated) {
+    data["checksum_received"] = diag.checksumReceived;
+    data["checksum_calculated"] = diag.checksumCalculated;
+  }
+  makeResponse(id, "error", data, out);
+}
+
 bool readExact(HardwareSerial &serial, uint8_t *buffer, size_t length,
-               uint32_t timeoutMs) {
+               uint32_t timeoutMs, uint16_t &received) {
   const uint32_t started = millis();
-  size_t received = 0;
+  received = 0;
   while (received < length) {
     while (serial.available() > 0 && received < length) {
       const int value = serial.read();
@@ -48,50 +76,104 @@ bool readExact(HardwareSerial &serial, uint8_t *buffer, size_t length,
   return true;
 }
 
-bool readTemplatePacket(HardwareSerial &serial, uint8_t expectedType,
-                        uint8_t address[4], uint8_t *destination) {
-  uint8_t header[9];
-  uint8_t body[SENSOR_PACKET_LENGTH_FIELD];
-  if (!readExact(serial, header, sizeof(header), SENSOR_PACKET_TIMEOUT_MS))
+// Find the EF01 start marker without logging or exposing biometric payload.
+// The remaining seven header bytes are then read as one bounded operation.
+bool readPacketHeader(HardwareSerial &serial, uint8_t header[9],
+                      PacketDiagnostics &diag) {
+  uint8_t previous = 0;
+  bool found = false;
+  const uint32_t started = millis();
+  while (millis() - started < SENSOR_PACKET_TIMEOUT_MS &&
+         diag.bytesScanned < MAX_HEADER_NOISE_BYTES) {
+    if (serial.available() <= 0) {
+      delay(1);
+      continue;
+    }
+    const int value = serial.read();
+    if (value < 0) continue;
+    ++diag.bytesScanned;
+    const uint8_t current = static_cast<uint8_t>(value);
+    if (previous == 0xEF && current == 0x01) {
+      header[0] = 0xEF;
+      header[1] = 0x01;
+      found = true;
+      break;
+    }
+    previous = current;
+  }
+  if (!found) return false;
+  uint16_t received = 0;
+  if (!readExact(serial, header + 2, 7, SENSOR_PACKET_TIMEOUT_MS, received)) {
+    diag.bytesRead = received;
     return false;
-  if (header[0] != 0xEF || header[1] != 0x01 || header[6] != expectedType)
-    return false;
+  }
+  diag.type = header[6];
+  diag.length = (static_cast<uint16_t>(header[7]) << 8) | header[8];
+  return true;
+}
 
-  const uint16_t packetLength =
-      (static_cast<uint16_t>(header[7]) << 8) | header[8];
-  if (packetLength != SENSOR_PACKET_LENGTH_FIELD) return false;
+const char *readTemplatePacket(HardwareSerial &serial, uint8_t expectedType,
+                               uint8_t address[4], uint8_t *destination,
+                               PacketDiagnostics &diag) {
+  uint8_t header[9] = {};
+  uint8_t body[SENSOR_PACKET_LENGTH_FIELD] = {};
+  if (!readPacketHeader(serial, header, diag)) return "HEADER_TIMEOUT";
+
+  if (diag.length != SENSOR_PACKET_LENGTH_FIELD) return "PACKET_LENGTH";
+  if (diag.type != expectedType) return "PACKET_TYPE";
 
   if (destination == nullptr) {
     memcpy(address, header + 2, 4);
   } else if (memcmp(address, header + 2, 4) != 0) {
-    return false;
+    return "ADDRESS_MISMATCH";
   }
 
-  if (!readExact(serial, body, sizeof(body), SENSOR_PACKET_TIMEOUT_MS))
-    return false;
+  if (!readExact(serial, body, sizeof(body), SENSOR_PACKET_TIMEOUT_MS,
+                 diag.bytesRead)) {
+    return "BODY_TIMEOUT";
+  }
 
-  uint16_t calculated = header[7] + header[8] + header[6];
+  uint16_t calculated =
+      static_cast<uint16_t>(header[7]) + static_cast<uint16_t>(header[8]) +
+      static_cast<uint16_t>(header[6]);
   for (uint16_t i = 0; i < SENSOR_PACKET_DATA_SIZE; ++i)
     calculated = static_cast<uint16_t>(calculated + body[i]);
 
-  const uint16_t received =
+  diag.checksumCalculated = calculated;
+  diag.checksumReceived =
       (static_cast<uint16_t>(body[SENSOR_PACKET_DATA_SIZE]) << 8) |
       body[SENSOR_PACKET_DATA_SIZE + 1];
-  if (calculated != received) return false;
+  if (calculated != diag.checksumReceived) return "CHECKSUM_MISMATCH";
 
-  if (destination != nullptr)
-    memcpy(destination, body, SENSOR_PACKET_DATA_SIZE);
-  return true;
+  memcpy(destination, body, SENSOR_PACKET_DATA_SIZE);
+  return nullptr;
 }
 
-bool receiveTemplate(HardwareSerial &serial, uint8_t *bytes) {
+const char *receiveTemplate(HardwareSerial &serial, uint8_t *bytes,
+                            uint8_t &failedPacket,
+                            PacketDiagnostics &diag) {
   uint8_t address[4] = {0, 0, 0, 0};
-  if (!readTemplatePacket(serial, FINGERPRINT_DATAPACKET, address, bytes))
-    return false;
-  if (!readTemplatePacket(serial, FINGERPRINT_ENDDATAPACKET, address,
-                          bytes + SENSOR_PACKET_DATA_SIZE))
-    return false;
-  return true;
+  failedPacket = 1;
+  const char *failure = readTemplatePacket(
+      serial, FINGERPRINT_DATAPACKET, address, bytes, diag);
+  if (failure != nullptr) return failure;
+
+  failedPacket = 2;
+  diag = PacketDiagnostics{};
+  return readTemplatePacket(serial, FINGERPRINT_ENDDATAPACKET, address,
+                            bytes + SENSOR_PACKET_DATA_SIZE, diag);
+}
+
+void drainSensorStream(HardwareSerial &serial) {
+  const uint32_t started = millis();
+  uint32_t lastByteAt = millis();
+  while (millis() - started < 300 && millis() - lastByteAt < 40) {
+    while (serial.available() > 0) {
+      serial.read();
+      lastByteAt = millis();
+    }
+    delay(1);
+  }
 }
 
 size_t encodeBase64(const uint8_t *input, size_t length, char *output,
@@ -168,8 +250,7 @@ bool handleTemplateExport(const String &line, String &responseLine,
     return true;
   }
 
-  // LOAD copies an existing flash template to character buffer 1.
-  // UPLOAD streams that buffer to UART. Neither command writes sensor flash.
+  // LOAD + UPLOAD are read-only with respect to the persistent template DB.
   while (sensorSerial.available() > 0) sensorSerial.read();
   const uint8_t loadResult = finger.loadModel(slot);
   if (loadResult != FINGERPRINT_OK) {
@@ -183,17 +264,13 @@ bool handleTemplateExport(const String &line, String &responseLine,
   }
 
   uint8_t templateBytes[TEMPLATE_PAYLOAD_SIZE];
-  if (!receiveTemplate(sensorSerial, templateBytes)) {
-    const uint32_t drainStarted = millis();
-    uint32_t lastByteAt = millis();
-    while (millis() - drainStarted < 250 && millis() - lastByteAt < 40) {
-      while (sensorSerial.available() > 0) {
-        sensorSerial.read();
-        lastByteAt = millis();
-      }
-      delay(1);
-    }
-    makeError(id, "TEMPLATE_TRANSFER_INVALID", responseLine);
+  uint8_t failedPacket = 0;
+  PacketDiagnostics diag;
+  const char *failure =
+      receiveTemplate(sensorSerial, templateBytes, failedPacket, diag);
+  if (failure != nullptr) {
+    drainSensorStream(sensorSerial);
+    makeTransferError(id, failure, failedPacket, diag, responseLine);
     return true;
   }
 
