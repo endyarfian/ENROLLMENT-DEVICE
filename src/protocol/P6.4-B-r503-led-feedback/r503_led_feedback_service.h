@@ -13,4 +13,7 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
 void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
                        bool cancelled, uint32_t now);
 
+// True while the post-command LED feedback lock is active.
+bool isR503LedFeedbackActive(uint32_t now);
+
 } // namespace AtomicProtocol
