@@ -79,6 +79,14 @@ P7 is stabilization of the P6 firmware, not a feature-development release. See [
 
 The pinned Adafruit Fingerprint Sensor Library 2.1.4 provides `loadModel(slot)` followed by `getModel()`. Its official template-extractor example documents a 512-byte template payload across two 267-byte UART data packets. Because the library's normal packet buffer is 64 bytes and the example parser does not validate packet checksums, P8 requires a dedicated bounded UART receiver/parser. This is source-level evidence only; the project's R503 hardware has not yet been tested for export. See [P8.1 audit report](../tests/P8-Data-Communication/P8.1-template-export-feasibility/AUDIT-REPORT.md).
 
+### P8.2 initial firmware implementation
+
+An isolated P8 firmware source set has been added under `src/data-communication/`, with a dedicated `[env:p8]` in `platformio.ini`. It reuses P7 stabilization modules but excludes the P7 entry point and P7 protocol handler, leaving P7 source unchanged. P6 remains the default environment.
+
+The initial `EXPORT_TEMPLATE` command requests a slot, uses `loadModel(slot)` + `getModel()`, expects two 256-byte payload packets (DATA then END_DATA), validates packet header, length and sensor checksum, and returns one JSON Lines response with Base64 template bytes, length, format marker, and CRC32. The 1024-byte response limit is checked before sending.
+
+**This code has not been compiled or tested on hardware.** The expected packet types/order, response size, and actual R503 behavior remain unverified. Do not upload until a successful P8 build and explicit user authorization.
+
 ### P8 stages
 
 1. **P8.1 — R503 Template Export Feasibility:** audit the exact pinned library and firmware; establish a read-only export method and transfer constraints.
