@@ -37,6 +37,7 @@ src/protocol/
 | P6.3-B | Two image captures and feature conversion into volatile buffers |
 | P6.3-C | Create a model from both buffers and store only into the re-verified prepared empty slot |
 | P6.4-A | Cancellation lifecycle and consistent reset of volatile enrollment state |
+| P6.4-B | R503 Aura LED feedback for idle, touch, success, failure, and cancellation |
 | Common handler | Validate protocol envelopes and handle common commands |
 | p6_main.cpp | Hardware initialization and module coordination; sole setup()/loop() |
 
@@ -57,4 +58,5 @@ holds its number in volatile RAM only. P6.3-B captures two images and converts
 them into the sensor's volatile character buffers only. P6.3-C creates and
 stores a model only after checking that the prepared target slot is empty.
 P6.4-A changes only volatile enrollment state. It must never issue a template
-write, overwrite, delete, or database-clear instruction.
+write, overwrite, delete, or database-clear instruction. P6.4-B controls only
+the R503 Aura LED through instruction 0x35 and must not access template data.
