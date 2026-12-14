@@ -56,6 +56,8 @@ void addCapabilities(JsonObject data) {
   commands.add("ENROLL_CAPTURE_SECOND");
   commands.add("ENROLL_COMMIT");
   commands.add("EXPORT_TEMPLATE");
+  commands.add("READ_TEMPLATE_CHUNK");
+  commands.add("END_TEMPLATE_EXPORT");
 
   JsonArray features = data["features"].to<JsonArray>();
   features.add("usb_cdc");
@@ -73,6 +75,7 @@ void addCapabilities(JsonObject data) {
   features.add("fingerprint_image_conversion");
   features.add("fingerprint_template_enrollment");
   features.add("fingerprint_template_export");
+  features.add("chunked_usb_transfer");
 
   data["fingerprint_template_read"] = true;
   data["fingerprint_template_write"] = false;
