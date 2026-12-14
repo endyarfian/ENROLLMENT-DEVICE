@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Current status (15 December 2026):** P8.1–P8.5 passed for their documented scopes. P8.6 read-back script returned `P8_6_RESULT: PASS` for returned byte length/CRC32/SHA-256 versus API-returned metadata. Final P8.6 closure remains pending SQL operator/template/audit metadata review and direct comparison against original pre-save React digests if those values are available.
+**Current status (15 December 2026):** P8.1–P8.6 PASS for their documented/exercised scopes. P8.6 read-back script returned `P8_6_RESULT: PASS` for length/CRC32/SHA-256 versus API metadata; SQL metadata query confirmed operator/template linkage, 1536-byte format, matching slot-1 CRC32, source slot and `ENROLLMENT_STORED` audit event. phpMyAdmin truncated the displayed SHA-256 HEX value.
 
 **Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
 
@@ -33,7 +33,7 @@ P8 covers read-only template export, host receipt, local database persistence an
 | P8.3 | Host Web Serial harness, four-chunk reassembly and CRC32 validation | PASS for slots 1 and 2 |
 | P8.4 | React + Vite + TypeScript front-end, Web Serial export and integrity calculation | PASS for tested core workflow |
 | P8.5 | Local Node.js API, XAMPP MySQL schema and React database save | PASS — user confirmed enrollment data/template saved in database |
-| P8.6 | Database template retrieval and integrity | Script PASS against API metadata; SQL/audit and original React digest confirmation pending |
+| P8.6 | Database template retrieval and integrity | PASS — read-back script and SQL metadata/audit checks confirmed |
 
 ## Stage records
 
@@ -98,16 +98,13 @@ P8.5 is PASS for the exercised save workflow. The exact stored bytes have not ye
 
 ### P8.6 — End-to-End Retrieval and Integrity
 
-**Observed user result:** the PowerShell read-back script returned `P8_6_RESULT: 'PASS'`. It calculated the retrieved byte length, CRC32 and SHA-256 and compared them with the metadata returned by the API. The user also reports running the SQL metadata query, but the query output has not yet been supplied for review.
+**Observed user results:**
+- PowerShell read-back script returned `P8_6_RESULT: 'PASS'` after checking retrieved byte length, CRC32 and SHA-256 against API-returned metadata.
+- SQL metadata query for operator ID 1 returned operator `paijo`, template ID 1, length 1536, format `r503-template-1536-byte-v1`, CRC32 `FDF00704`, source slot 1, audit event `ENROLLMENT_STORED` and a populated request UUID.
+- The stored CRC32 matches the known R503 slot-1 export CRC32 `0xFDF00704`.
+- SHA-256 is populated in MySQL. phpMyAdmin truncated the displayed HEX value, so the full digest cannot be visually checked from the pasted result.
 
-**Evidence boundary:** the script PASS confirms internal consistency between the retrieved bytes and API-returned metadata for the checks it performs. It does not, by itself, prove equality with the original pre-save React CRC32/SHA-256 values. Do not mark the entire P8.6 gate closed until the SQL relationship/audit output is reviewed and the original-digest comparison is confirmed where available.
-
-SQL metadata-only confirmation should show:
-- operator_id and template_id populated and correctly related;
-- template_length = 1536;
-- CRC32 and SHA-256 populated;
-- source_slot matches the exported sensor slot;
-- matching audit event `ENROLLMENT_STORED`.
+**Result: P8.6 PASS for the exercised database retrieval/integrity and SQL metadata/audit checks.** The script verifies the retrieved bytes against the API-returned metadata, while the SQL query verifies the corresponding operator/template/audit row. Do not claim that the complete SHA-256 string was visually reviewed from phpMyAdmin output.
 
 Never select, export, screenshot or paste `template_data`. Do not paste Base64 or raw biometric bytes.
 
