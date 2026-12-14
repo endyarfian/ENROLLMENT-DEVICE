@@ -1,8 +1,6 @@
 # P6 Protocol Test Suite
 
-Each milestone folder contains a README, serial request fixtures, and
-representative expected responses. Physical-interaction and malformed-framing
-tests are described in the relevant README.
+Each milestone folder contains a README, serial request fixtures, and representative expected responses. Physical-interaction, malformed-framing, and host-integration tests are manual unless explicitly stated otherwise.
 
 ## Protocol baseline
 
@@ -11,8 +9,9 @@ tests are described in the relevant README.
 - Maximum line length: 1024 bytes
 - Protocol version: 1.0
 - Use a unique command ID for each command in a session
+- Host must send HELLO successfully before expecting session-scoped events
 
-## Milestones
+## Firmware milestones
 
 - P6.1-A — JSON Lines parser and transport
 - P6.1-B — handshake and device status
@@ -20,78 +19,32 @@ tests are described in the relevant README.
 - P6.2-A — read-only template count
 - P6.2-B — read-only template slot occupancy
 - P6.2-C — read-only next available slot discovery
-- P6.3-A — read-only enrollment preparation and cancellation
-- P6.3-B — two-image fingerprint capture and feature conversion (volatile buffers only)
-- P6.3-C — create a model and store it in the re-verified prepared empty slot (first persistent write)
-- P6.4-A — enrollment cancellation and volatile state reset lifecycle
+- P6.3-A — enrollment preparation and cancellation
+- P6.3-B — two-image fingerprint capture and feature conversion (volatile buffers)
+- P6.3-C — create a model and store it in the re-verified prepared empty slot (persistent write)
+- P6.4-A — enrollment cancellation and volatile state lifecycle
 - P6.4-B — R503 bi-color Aura LED feedback
 
-The JSONL fixtures are manual serial test vectors, not an automated test runner.
+The JSONL fixtures are manual serial test vectors, not an automated test runner. The browser host integration matrix is documented in [P6.5 host integration](P6.5-host-integration/README.md).
 
+## Safety boundaries
 
-## P6.4-B — R503 Aura LED hardware test
+- P6.2-A through P6.2-C are read-only.
+- P6.3-A selects a candidate empty slot in volatile state.
+- P6.3-B captures images and converts them into volatile sensor buffers.
+- P6.3-C is the persistent template enrollment operation. It must re-verify the prepared target slot before writing.
+- ENROLL_CANCEL clears volatile enrollment state; it is not a template deletion command.
+- Never issue ENROLL_COMMIT, delete, or database-clear operations as part of read-only validation.
+- The latest recorded sensor state is count 2, slots 1 and 2 occupied, slot 3 empty. Preserve those templates.
 
-This is a manual visual/hardware test, not an automated PlatformIO unit test.
-
-### Build and upload
+## Build
 
 ```powershell
-git pull origin main
 pio run -e p6
+```
+
+Upload only when required:
+
+```powershell
 pio run -e p6 -t upload
-pio device monitor -p COM7 -b 115200
 ```
-
-Send HELLO first and wait for a successful response plus DEVICE_READY:
-
-```json
-{"type":"command","protocol":"1.0","id":"p64b-hello-001","command":"HELLO","data":{}}
-```
-
-### Safety constraints
-
-- Do not send ENROLL_COMMIT during this test.
-- Do not run deleteModel(), emptyDatabase(), or any template erase operation.
-- Preserve existing templates in slots 1 and 2.
-- ENROLL_PREPARE and capture commands do not persist a template; finish with ENROLL_CANCEL.
-- At the end, verify GET_TEMPLATE_COUNT=2, slot 1 occupied=true, and slot 2 occupied=true.
-
-### Test sequence
-
-| ID | Action | Expected result |
-|---|---|---|
-| LED-01 | Leave sensor untouched for at least two cycles | BLUE -> PURPLE -> RED -> PURPLE -> BLUE, each color GRADUAL_ON then GRADUAL_OFF, followed by 500 ms fully off |
-| LED-02 | Touch sensor during idle | Idle animation is overridden by solid BLUE |
-| LED-03 | Remove finger | Idle animation restarts from BLUE |
-| LED-04 | Send ENROLL_PREPARE | Successful response gives two BLUE flashes |
-| LED-05 | After prepare, send ENROLL_CAPTURE_SECOND before first capture | Error response gives two RED flashes |
-| LED-06 | Send ENROLL_CANCEL | Cancellation gives two RED flashes and clears volatile enrollment state |
-| LED-07 | Prepare, capture same finger twice with removal between captures; do not commit | Successful capture commands give BLUE feedback; no persistent write |
-| LED-08 | Touch during any idle color or 500 ms dark interval, then remove | Touch overrides idle with solid BLUE; removal restarts sequence from BLUE |
-| SAFE-01 | Query count and slot info after all tests | Count=2; slots 1 and 2 remain occupied |
-
-### Example commands
-
-Prepare:
-
-```json
-{"type":"command","protocol":"1.0","id":"p64b-prepare-001","command":"ENROLL_PREPARE","data":{}}
-```
-
-Deliberately invalid capture order (failure feedback):
-
-```json
-{"type":"command","protocol":"1.0","id":"p64b-fail-001","command":"ENROLL_CAPTURE_SECOND","data":{}}
-```
-
-Cancel:
-
-```json
-{"type":"command","protocol":"1.0","id":"p64b-cancel-001","command":"ENROLL_CANCEL","data":{}}
-```
-
-Use a new unique ID for every command. Do not send ENROLL_COMMIT.
-
-### Result log
-
-Record each case as PASS / FAIL / NOT TESTED and add notes about visual timing. The configured off interval is 500 ms; actual fade duration and appearance must be confirmed on the physical R503 module.
