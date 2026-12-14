@@ -1,14 +1,28 @@
-// P6.1-A - A.T.O.M. Enrollment Protocol framing/parser smoke test
+// P6.1-B - A.T.O.M. Enrollment Protocol handshake and device status
 // Transport: USB CDC, UTF-8 JSON Lines, LF delimiter.
-// No fingerprint template operations are performed in this stage.
+// This stage does not enroll, search, read, write, or delete fingerprint templates.
 
 #include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <Adafruit_Fingerprint.h>
+#include "pin_config.h"
 #include "protocol_handler.h"
 
 namespace {
 
+HardwareSerial FingerSerial(1);
+Adafruit_Fingerprint finger(&FingerSerial);
+Adafruit_SSD1306 oled(HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT,
+                      &Wire, -1);
+
 String rxLine;
 bool discardingOverlongLine = false;
+
+AtomicProtocol::DeviceStatus deviceStatus = {
+    false, false, true, false, false, false
+};
 
 void emitError(const char *code) {
   String line;
@@ -23,9 +37,20 @@ void emitError(const char *code) {
 void processReceivedLine() {
   if (rxLine.length() == 0) return;
 
+  // Read the R503 only when status is requested. getImage() captures into
+  // the sensor's volatile image buffer; it does not modify template storage.
+  // This keeps the sensor quiet during normal protocol traffic.
+  if (rxLine.indexOf("\"GET_STATUS\"") >= 0 && deviceStatus.sensorReady) {
+    const uint8_t result = finger.getImage();
+    deviceStatus.fingerStateKnown = true;
+    deviceStatus.fingerPresent = (result == FINGERPRINT_OK);
+  }
+
+  deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
+
   String response;
-  response.reserve(256);
-  AtomicProtocol::handleLine(rxLine, response);
+  response.reserve(512);
+  AtomicProtocol::handleLine(rxLine, response, deviceStatus);
   if (response.length() > 0) {
     Serial.println(response);
   }
@@ -42,7 +67,6 @@ void pollUsbSerial() {
         discardingOverlongLine = false;
         rxLine = "";
       } else {
-        // Accept CRLF by removing the CR before parsing.
         if (rxLine.endsWith("\r")) rxLine.remove(rxLine.length() - 1);
         processReceivedLine();
       }
@@ -61,17 +85,42 @@ void pollUsbSerial() {
   }
 }
 
+void initializeHardware() {
+  Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
+  deviceStatus.oledReady =
+      oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
+
+  FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1,
+                     Pins::R503_RX, Pins::R503_TX);
+  finger.begin(HardwareConfig::R503_BAUD);
+  deviceStatus.sensorReady = finger.verifyPassword();
+
+  pinMode(Pins::R503_WAKEUP, INPUT_PULLUP);
+  deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
+
+  if (deviceStatus.oledReady) {
+    oled.clearDisplay();
+    oled.setTextColor(SSD1306_WHITE);
+    oled.setTextSize(1);
+    oled.setCursor(0, 0);
+    oled.println("A.T.O.M. Enrollment");
+    oled.println("Protocol P6.1-B");
+    oled.println(deviceStatus.sensorReady ? "R503: READY" : "R503: ERROR");
+    oled.display();
+  }
+}
+
 } // namespace
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(HardwareConfig::USB_BAUD);
 
   const uint32_t startedAt = millis();
   while (!Serial && (millis() - startedAt) < 8000UL) {
     delay(10);
   }
 
-  // No plain-text boot banner: every transmitted line must be valid JSON.
+  initializeHardware();
 }
 
 void loop() {
