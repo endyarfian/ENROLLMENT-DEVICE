@@ -4,9 +4,12 @@
 
 namespace AtomicProtocol {
 namespace {
-constexpr uint16_t TEMPLATE_PAYLOAD_SIZE = 512;
+constexpr uint16_t TEMPLATE_PAYLOAD_SIZE = 1536;
+constexpr uint16_t USB_CHUNK_SIZE = 384;
+constexpr uint8_t USB_CHUNK_COUNT = TEMPLATE_PAYLOAD_SIZE / USB_CHUNK_SIZE;
+constexpr uint32_t EXPORT_CACHE_TIMEOUT_MS = 60000;
 constexpr uint16_t MAX_SENSOR_PACKET_DATA_SIZE = 256;
-constexpr uint8_t MAX_TEMPLATE_PACKETS = 16;
+constexpr uint8_t MAX_TEMPLATE_PACKETS = 20;
 constexpr uint32_t SENSOR_PACKET_TIMEOUT_MS = 5000;
 constexpr uint8_t MAX_HEADER_NOISE_BYTES = 64;
 constexpr char BASE64_TABLE[] =
@@ -111,6 +114,29 @@ bool readPacketHeader(HardwareSerial &serial, uint8_t header[9],
   diag.type = header[6];
   diag.length = (static_cast<uint16_t>(header[7]) << 8) | header[8];
   return true;
+}
+
+uint8_t cachedTemplate[TEMPLATE_PAYLOAD_SIZE] = {};
+bool cachedTemplateValid = false;
+uint16_t cachedTemplateSlot = 0;
+uint32_t cachedTransferId = 0;
+uint32_t cachedTemplateCrc = 0;
+uint32_t cachedTemplateAt = 0;
+uint32_t transferCounter = 0;
+
+void clearExportCache() {
+  memset(cachedTemplate, 0, sizeof(cachedTemplate));
+  cachedTemplateValid = false;
+  cachedTemplateSlot = 0;
+  cachedTransferId = 0;
+  cachedTemplateCrc = 0;
+  cachedTemplateAt = 0;
+}
+
+uint32_t nextTransferId() {
+  ++transferCounter;
+  uint32_t value = (millis() << 8) ^ (transferCounter * 2654435761UL);
+  return value == 0 ? ++transferCounter : value;
 }
 
 const char *readTemplatePacket(HardwareSerial &serial,
@@ -236,8 +262,12 @@ uint32_t calculateCrc32(const uint8_t *data, size_t length) {
 }
 
 bool isExportCommand(const JsonDocument &request) {
-  return request["type"] == "command" &&
-         request["command"] == "EXPORT_TEMPLATE";
+  if (request["type"] != "command") return false;
+  const char *command = request["command"].is<const char *>()
+                            ? request["command"].as<const char *>() : "";
+  return strcmp(command, "EXPORT_TEMPLATE") == 0 ||
+         strcmp(command, "READ_TEMPLATE_CHUNK") == 0 ||
+         strcmp(command, "END_TEMPLATE_EXPORT") == 0;
 }
 } // namespace
 
@@ -259,8 +289,7 @@ bool handleTemplateExport(const String &line, String &responseLine,
     makeError(id, "INVALID_MESSAGE", responseLine);
     return true;
   }
-  if (!request["data"].is<JsonObject>() || request["data"].size() != 1 ||
-      !request["data"]["slot"].is<uint16_t>()) {
+  if (!request["data"].is<JsonObject>()) {
     makeError(id, "INVALID_DATA", responseLine);
     return true;
   }
@@ -268,8 +297,70 @@ bool handleTemplateExport(const String &line, String &responseLine,
     makeError(id, "SESSION_REQUIRED", responseLine);
     return true;
   }
+
+  const char *command = request["command"].as<const char *>();
+  if (strcmp(command, "READ_TEMPLATE_CHUNK") == 0) {
+    if (request["data"].size() != 2 ||
+        !request["data"]["transfer_id"].is<uint32_t>() ||
+        !request["data"]["chunk_index"].is<uint8_t>()) {
+      makeError(id, "INVALID_DATA", responseLine);
+      return true;
+    }
+    if (cachedTemplateValid &&
+        millis() - cachedTemplateAt > EXPORT_CACHE_TIMEOUT_MS) {
+      clearExportCache();
+    }
+    const uint32_t transferId = request["data"]["transfer_id"].as<uint32_t>();
+    const uint8_t chunkIndex = request["data"]["chunk_index"].as<uint8_t>();
+    if (!cachedTemplateValid || transferId != cachedTransferId ||
+        chunkIndex >= USB_CHUNK_COUNT) {
+      makeError(id, "TRANSFER_NOT_AVAILABLE", responseLine);
+      return true;
+    }
+    const uint16_t offset = chunkIndex * USB_CHUNK_SIZE;
+    char encoded[4 * ((USB_CHUNK_SIZE + 2) / 3) + 1];
+    const size_t encodedLength = encodeBase64(
+        cachedTemplate + offset, USB_CHUNK_SIZE, encoded, sizeof(encoded));
+    if (encodedLength == 0) {
+      makeError(id, "CHUNK_ENCODING_FAILED", responseLine);
+      return true;
+    }
+    JsonDocument data;
+    data["transfer_id"] = cachedTransferId;
+    data["chunk_index"] = chunkIndex;
+    data["offset"] = offset;
+    data["chunk_length"] = USB_CHUNK_SIZE;
+    data["chunk_base64"] = encoded;
+    makeResponse(id, "ok", data, responseLine);
+    cachedTemplateAt = millis();
+    return true;
+  }
+
+  if (strcmp(command, "END_TEMPLATE_EXPORT") == 0) {
+    if (request["data"].size() != 1 ||
+        !request["data"]["transfer_id"].is<uint32_t>()) {
+      makeError(id, "INVALID_DATA", responseLine);
+      return true;
+    }
+    const uint32_t transferId = request["data"]["transfer_id"].as<uint32_t>();
+    if (!cachedTemplateValid || transferId != cachedTransferId) {
+      makeError(id, "TRANSFER_NOT_AVAILABLE", responseLine);
+      return true;
+    }
+    clearExportCache();
+    JsonDocument data;
+    data["released"] = true;
+    makeResponse(id, "ok", data, responseLine);
+    return true;
+  }
+
   if (!status.sensorReady) {
     makeError(id, "SENSOR_UNAVAILABLE", responseLine);
+    return true;
+  }
+  if (request["data"].size() != 1 ||
+      !request["data"]["slot"].is<uint16_t>()) {
+    makeError(id, "INVALID_DATA", responseLine);
     return true;
   }
 
@@ -310,40 +401,42 @@ bool handleTemplateExport(const String &line, String &responseLine,
     return true;
   }
 
-  uint8_t templateBytes[TEMPLATE_PAYLOAD_SIZE];
+  clearExportCache();
   uint8_t failedPacket = 0;
   PacketDiagnostics diag;
   const char *failure = receiveTemplate(
-      sensorSerial, templateBytes, packetPayloadSize, failedPacket, diag);
+      sensorSerial, cachedTemplate, packetPayloadSize, failedPacket, diag);
   if (failure != nullptr) {
     drainSensorStream(sensorSerial);
+    clearExportCache();
     makeTransferError(id, failure, failedPacket, packetPayloadSize, diag,
                       responseLine);
     return true;
   }
 
-  char encoded[4 * ((TEMPLATE_PAYLOAD_SIZE + 2) / 3) + 1];
-  const size_t encodedLength =
-      encodeBase64(templateBytes, sizeof(templateBytes), encoded,
-                   sizeof(encoded));
-  if (encodedLength == 0) {
-    makeError(id, "TEMPLATE_ENCODING_FAILED", responseLine);
-    return true;
-  }
+  cachedTemplateSlot = slot;
+  cachedTemplateCrc = calculateCrc32(cachedTemplate, sizeof(cachedTemplate));
+  cachedTransferId = nextTransferId();
+  cachedTemplateAt = millis();
+  cachedTemplateValid = true;
 
   JsonDocument data;
   data["slot"] = slot;
+  data["transfer_id"] = cachedTransferId;
   data["template_length"] = TEMPLATE_PAYLOAD_SIZE;
   data["sensor_packet_payload_size"] = packetPayloadSize;
   data["sensor_packet_count"] = failedPacket;
-  data["template_format"] = "r503-template-512-byte-v1";
-  data["encoding"] = "base64";
-  data["template_base64"] = encoded;
-  data["crc32"] = calculateCrc32(templateBytes, sizeof(templateBytes));
+  data["chunk_size"] = USB_CHUNK_SIZE;
+  data["chunk_count"] = USB_CHUNK_COUNT;
+  data["template_format"] = "r503-template-1536-byte-v1";
+  data["encoding"] = "base64-per-chunk";
+  data["crc32"] = cachedTemplateCrc;
   data["read_only"] = true;
   makeResponse(id, "ok", data, responseLine);
-  if (responseLine.length() > MAX_LINE_LENGTH)
+  if (responseLine.length() > MAX_LINE_LENGTH) {
+    clearExportCache();
     makeError(id, "TRANSFER_TOO_LARGE", responseLine);
+  }
   return true;
 }
 } // namespace AtomicProtocol
