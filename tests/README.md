@@ -1,30 +1,48 @@
-# A.T.O.M. Enrollment Device Tests
+# Enrolment Device Test Suite
 
-This directory contains repeatable test procedures and serial-protocol fixtures.
+This directory contains repeatable hardware procedures, protocol test vectors, and the browser-based Host Test Client.
 
 ## Test organization
 
-- `protocol/P6.1-A-json-lines/` — JSON Lines framing, parsing, validation, and recovery.
-- `protocol/P6.1-B-handshake-status/` — handshake and device status commands.
-- `protocol/P6.1-C-events/` — device-ready and finger-presence events.
-- `protocol/P6.2-A-template-count/` — read-only fingerprint template count.
+- `P0/`–`P5/` — historical hardware test plans for the stage-specific firmware in `src/tests/P0/`–`src/tests/P5/`.
+- `protocol/` — P6 JSON Lines protocol procedures and request/response fixtures.
+- `protocol/P6.5-host-integration/` — browser Web Serial integration and connection-recovery matrix.
+- `host-client/` — browser Web Serial Host Test Client.
 
-Firmware implementation remains under `src/protocol/`. These test folders do not replace or move the existing firmware stages in `src/tests/P0` through `src/tests/P5`.
+Firmware implementation remains under `src/`. Test documentation does not replace or relocate firmware source.
 
-## Running protocol tests
+## Running P6 protocol tests
 
-1. Read the stage-specific README.
-2. Build and upload the P6 firmware using the instructions in the repository's PlatformIO configuration.
-3. Open the serial monitor at 115200 baud.
-4. Send each line in `requests.jsonl` as an individual UTF-8 line ending in LF.
-5. Compare the device output with `expected-responses.jsonl`. Event tests also require the manual hardware steps in their README.
+1. Read the stage-specific README or test plan.
+2. Build the active firmware explicitly: `pio run -e p6`.
+3. Upload only when required and authorized: `pio run -e p6 -t upload`.
+4. Open the host connection at 115200 baud.
+5. Send each JSON Lines request as one UTF-8 line terminated by LF.
+6. Use a unique command ID for every command in a serial session.
+7. Record responses and asynchronous events separately.
 
-Use a new, unique command ID for every command in one serial session. Do not reuse IDs.
+For browser integration, run the static server from the repository root:
 
-## Hardware safety
+```powershell
+py -m http.server 8000
+```
 
-The current P6.2-A test is read-only. Do not add enrollment, overwrite, or delete operations to these fixtures. The development sensor contains an existing template in slot 1; preserve it during all tests.
+Then open `http://localhost:8000/tests/host-client/`. Close PlatformIO Serial Monitor before connecting to the same COM port through Web Serial.
+
+## Fingerprint data safety
+
+The latest recorded post-P6.5 sensor state is:
+
+- Template count: 2
+- Slot 1: occupied
+- Slot 2: occupied
+- Slot 3: empty
+- Next available slot: 3
+
+Preserve slots 1 and 2. P6.5-D intentionally stopped after two captures and ENROLL_CANCEL. Do not send ENROLL_COMMIT, template-delete, or database-clear commands during routine validation.
+
+P2 historical firmware performs a persistent template write. Do not run its enrollment procedure casually.
 
 ## Test status
 
-Status records reflect tests actually performed on hardware. A fixture or README alone does not mean a test has passed.
+A fixture or README does not mean a test has passed. See [project status](../docs/project-status.md) and [test history](../docs/test-history.md) for the recorded results and evidence limitations.
