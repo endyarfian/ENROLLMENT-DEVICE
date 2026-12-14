@@ -166,4 +166,10 @@ void resetEnrollmentPreparation() {
   preparedSlot = 0;
 }
 
+bool getPreparedEnrollmentSlot(uint16_t &slot) {
+  if (!prepared || preparedSlot == 0) return false;
+  slot = preparedSlot;
+  return true;
+}
+
 } // namespace AtomicProtocol
