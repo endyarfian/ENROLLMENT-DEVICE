@@ -124,10 +124,18 @@ const char *readTemplatePacket(HardwareSerial &serial,
   uint8_t body[MAX_SENSOR_PACKET_DATA_SIZE + 2] = {};
   if (!readPacketHeader(serial, header, diag)) return "HEADER_TIMEOUT";
 
-  if (diag.type != expectedType) return "PACKET_TYPE";
-  if (diag.length != expectedPayloadSize + 2) return "PACKET_LENGTH";
+  // R503 marks every non-final chunk as DATA (0x02) and the final
+  // chunk as END_DATA (0x08). Do not infer the final packet from a
+  // calculated packet count: some modules may emit an additional
+  // zero-length END_DATA packet after all template bytes.
+  if (diag.type != FINGERPRINT_DATAPACKET &&
+      diag.type != FINGERPRINT_ENDDATAPACKET) return "PACKET_TYPE";
+  if (diag.length < 2) return "PACKET_LENGTH";
 
   const uint16_t payloadLength = diag.length - 2;
+  if (payloadLength > expectedPayloadSize) return "PACKET_LENGTH";
+  if (diag.type == FINGERPRINT_DATAPACKET &&
+      payloadLength != expectedPayloadSize) return "PACKET_LENGTH";
   if (payloadLength > remaining) return "TEMPLATE_LENGTH";
   if (!addressKnown) {
     memcpy(address, header + 2, 4);
@@ -158,31 +166,32 @@ const char *readTemplatePacket(HardwareSerial &serial,
 
 const char *receiveTemplate(HardwareSerial &serial, uint8_t *bytes,
                             uint16_t packetPayloadSize,
-                            uint8_t expectedPacketCount,
                             uint8_t &failedPacket,
                             PacketDiagnostics &diag) {
   uint8_t address[4] = {0, 0, 0, 0};
   bool addressKnown = false;
   uint16_t totalReceived = 0;
 
-  for (uint8_t packet = 1; packet <= expectedPacketCount; ++packet) {
+  for (uint8_t packet = 1; packet <= MAX_TEMPLATE_PACKETS; ++packet) {
     failedPacket = packet;
-    const uint8_t expectedType =
-        (packet == expectedPacketCount) ? FINGERPRINT_ENDDATAPACKET
-                                        : FINGERPRINT_DATAPACKET;
     uint16_t packetPayload = 0;
     diag = PacketDiagnostics{};
 
     const char *failure = readTemplatePacket(
-        serial, expectedType, packetPayloadSize, address, addressKnown,
+        serial, 0, packetPayloadSize, address, addressKnown,
         bytes + totalReceived, TEMPLATE_PAYLOAD_SIZE - totalReceived,
         packetPayload, diag);
     if (failure != nullptr) return failure;
 
     totalReceived += packetPayload;
+    if (diag.type == FINGERPRINT_ENDDATAPACKET) {
+      return totalReceived == TEMPLATE_PAYLOAD_SIZE
+                 ? nullptr
+                 : "TEMPLATE_LENGTH";
+    }
   }
 
-  return totalReceived == TEMPLATE_PAYLOAD_SIZE ? nullptr : "TEMPLATE_LENGTH";
+  return "PACKET_COUNT";
 }
 
 void drainSensorStream(HardwareSerial &serial) {
@@ -314,8 +323,7 @@ bool handleTemplateExport(const String &line, String &responseLine,
   uint8_t failedPacket = 0;
   PacketDiagnostics diag;
   const char *failure = receiveTemplate(
-      sensorSerial, templateBytes, packetPayloadSize, expectedPacketCount,
-      failedPacket, diag);
+      sensorSerial, templateBytes, packetPayloadSize, failedPacket, diag);
   if (failure != nullptr) {
     drainSensorStream(sensorSerial);
     makeTransferError(id, failure, failedPacket, packetPayloadSize, diag,
@@ -336,7 +344,7 @@ bool handleTemplateExport(const String &line, String &responseLine,
   data["slot"] = slot;
   data["template_length"] = TEMPLATE_PAYLOAD_SIZE;
   data["sensor_packet_payload_size"] = packetPayloadSize;
-  data["sensor_packet_count"] = expectedPacketCount;
+  data["sensor_packet_count"] = failedPacket;
   data["template_format"] = "r503-template-512-byte-v1";
   data["encoding"] = "base64";
   data["template_base64"] = encoded;
