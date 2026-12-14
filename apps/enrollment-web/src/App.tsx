@@ -180,8 +180,9 @@ export default function App() {
 
   const saveEnrollment = async () => {
     const template = templateRef.current;
-    const slot = Number(selectedSlot);
     if (!template || !verified || busy) return;
+    // Use the slot recorded in the export metadata, not a later UI selection change.
+    const slot = template.metadata.slot;
     if (!operatorName.trim() || !simValidUntil) {
       setNotice("Isi nama operator dan tanggal berlaku SIM sebelum menyimpan.");
       setNoticeKind("error");
