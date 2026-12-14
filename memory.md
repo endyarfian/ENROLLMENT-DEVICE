@@ -171,7 +171,7 @@ Before enrollment starts:
 ## 6. Repository and development workflow
 
 Repository: `endyarfian/ENROLLMENT-DEVICE`
-- Local Windows path: `D:\DIY PROJECT\A.T.O.M\Enrolment Device\enrolment-device-1.0.0`
+- Local Windows path: `D:\DIY PROJECT\A.T.O.M\Enrolment Device\ENROLLMENT-DEVICE`
 - Main branch: `main`.
 - PlatformIO config: `platformio.ini`.
 - PlatformIO board target: `esp32-c3-devkitm-1`; framework Arduino; monitor 115200; upload speed 460800; USB CDC build flags:
