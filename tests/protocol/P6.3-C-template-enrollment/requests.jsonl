@@ -1,0 +1,8 @@
+{"type":"command","protocol":"1.0","id":"p63c-hello-001","command":"HELLO","data":{}}
+{"type":"command","protocol":"1.0","id":"p63c-prepare-001","command":"ENROLL_PREPARE","data":{}}
+{"type":"command","protocol":"1.0","id":"p63c-first-001","command":"ENROLL_CAPTURE_FIRST","data":{}}
+{"type":"command","protocol":"1.0","id":"p63c-second-001","command":"ENROLL_CAPTURE_SECOND","data":{}}
+{"type":"command","protocol":"1.0","id":"p63c-commit-001","command":"ENROLL_COMMIT","data":{}}
+{"type":"command","protocol":"1.0","id":"p63c-slot1-001","command":"GET_TEMPLATE_INFO","data":{"slot":1}}
+{"type":"command","protocol":"1.0","id":"p63c-slot2-001","command":"GET_TEMPLATE_INFO","data":{"slot":2}}
+{"type":"command","protocol":"1.0","id":"p63c-count-001","command":"GET_TEMPLATE_COUNT","data":{}}
