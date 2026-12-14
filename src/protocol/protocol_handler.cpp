@@ -51,6 +51,8 @@ void addCapabilities(JsonObject data) {
   commands.add("GET_NEXT_AVAILABLE_SLOT");
   commands.add("ENROLL_PREPARE");
   commands.add("ENROLL_CANCEL");
+  commands.add("ENROLL_CAPTURE_FIRST");
+  commands.add("ENROLL_CAPTURE_SECOND");
 
   JsonArray features = data["features"].to<JsonArray>();
   features.add("usb_cdc");
@@ -63,6 +65,8 @@ void addCapabilities(JsonObject data) {
   features.add("template_slot_status_read");
   features.add("template_slot_allocation_read");
   features.add("enrollment_preparation");
+  features.add("fingerprint_image_capture");
+  features.add("fingerprint_image_conversion");
 
   data["fingerprint_template_read"] = false;
   data["fingerprint_template_write"] = false;
@@ -70,6 +74,8 @@ void addCapabilities(JsonObject data) {
   data["template_slot_status_read"] = true;
   data["template_slot_allocation_read"] = true;
   data["enrollment_preparation"] = true;
+  data["fingerprint_image_capture"] = true;
+  data["fingerprint_image_conversion"] = true;
 }
 
 } // namespace
