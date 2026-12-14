@@ -1,6 +1,6 @@
 # P8 — Data Communication
 
-**Status:** Initial P8.2 build and first hardware run completed. USB/protocol checks passed; template export failed with `TEMPLATE_TRANSFER_INVALID`. P8.3 diagnostic firmware source is now prepared; rebuild and hardware re-test are pending.  
+**Status:** Revised P8.2 implementation for the R503's 1536-byte template and chunked USB transfer is committed to `main`; build and hardware validation are pending.  
 **Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
 
 ## Objective
@@ -27,7 +27,7 @@ The current scope is only template export, transfer, local database storage, and
 ### P8.1 — R503 Template Export Feasibility
 Audit the exact pinned Adafruit Fingerprint library and current P6/P7 services. Establish the real read-only export API/command sequence, payload length, packet framing, transfer limits, timeout behavior, and integrity checks. Distinguish source-level evidence from hardware proof.
 
-**Current source finding:** feasible with a custom receiver/parser. The pinned library exposes loadModel(slot) + getModel(); its official example demonstrates 512 template bytes in two data packets. Hardware verification remains pending. See [P8.1 audit report](./P8.1-template-export-feasibility/AUDIT-REPORT.md). No firmware changes or uploads have been made.
+**Corrected source finding:** GROW R503 manual v1.4 specifies 1536-byte templates and distinguishes them from 512-byte characteristic values. The previous audit conflated those sizes. The manual specifies packet identifiers DATA (0x02) and END_DATA (0x08), with configurable 32/64/128/256-byte payloads. See [P8.1 audit report](./P8.1-template-export-feasibility/AUDIT-REPORT.md).
 
 ### P8.2 — Firmware Template Export
 After P8.1, implement a dedicated read-only export command in the P7 stabilization codebase. Use bounded transfer framing; include transfer identity, slot, length/chunk metadata, and integrity validation as justified by the audit. Enforce an active USB session and reject invalid slots or incomplete requests.
@@ -133,3 +133,19 @@ The parser now reads bounded variable packet sizes, validates address/checksum p
 - Firmware source commit: `02453f30d77ea22fe1e083a37038c73f2d668327`. Host Test Client commit: `5168d1a147c3784ecdd2005e3c38bfc359370e87`.
 - Source implementation is committed but **build and hardware verification are pending**. The user-described mock parser tests are treated as simulation-only evidence; they have not been independently reproduced in this session. Do not upload this changed firmware until the P8 build passes and the user explicitly authorizes the upload.
 - Preserve fingerprint slots 1 and 2. No template write, overwrite, enrollment commit, or deletion is part of this export path.
+
+
+## P8.2 revised implementation — 15 December 2026
+
+The previous 512-byte assumption was incorrect for the GROW R503 template. The R503 manual specifies **1536 bytes per template** and separately lists a 512-byte characteristic value. The user's hardware log showed a fifth 128-byte DATA packet after the previous parser had already accumulated 512 bytes, consistent with the 1536-byte specification.
+
+The revised firmware implementation now:
+- Receives the full 1536-byte sensor stream until END_DATA (0x08), with bounded packet count and per-packet checksum/address validation.
+- Uses the sensor's read-only packet-size parameter (32/64/128/256 bytes).
+- Caches the complete export temporarily in RAM.
+- Exposes `EXPORT_TEMPLATE`, `READ_TEMPLATE_CHUNK`, and `END_TEMPLATE_EXPORT`.
+- Transfers four 384-byte chunks, each Base64 encoded, keeping each JSON response within the 1024-byte line limit.
+- Clears the firmware cache on END, 60-second timeout, new export, or USB session deactivation.
+- Reassembles and validates 1536 bytes + CRC32 in the Host Test Client; biometric Base64 data is redacted from logs and the host buffer is zeroed after validation.
+
+**Current gate:** source commits are present on `main`; user must pull and run `pio run -e p8`. This source revision has not yet been build-verified or uploaded. Do not upload without explicit authorization. First hardware export test must be slot 1 only, followed by read-only slot/count verification.
