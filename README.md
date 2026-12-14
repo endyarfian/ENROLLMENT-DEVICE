@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** defined; P8.1 source audit indicates export is feasible with a custom receiver/parser; hardware verification is pending. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
+- **P8 — Data Communication:** P8.1 source feasibility documented; initial isolated P8.2 export firmware is drafted in `src/data-communication/`. Build and hardware verification are pending. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
@@ -35,7 +35,7 @@ tests/P8-Data-Communication/     P8 template export and local data communication
 tests/host-client/               Browser Web Serial Host Test Client
 docs/                            Hardware, development, status, test history
 memory.md                        Durable project handoff/context
-platformio.ini                   P0–P7 PlatformIO environments
+platformio.ini                   P0–P8 PlatformIO environments
 ```
 
 ## PlatformIO environments
@@ -45,12 +45,14 @@ platformio.ini                   P0–P7 PlatformIO environments
 | `p0`–`p5` | Matching `src/tests/Px/` folder | Historical test firmware |
 | `p6` | `src/protocol/` | Validated protocol baseline |
 | `p7` | `src/firmware-stabilization/` | Stabilization/release preparation |
+| `p8` | P7 stabilization modules + `src/data-communication/` | R503 template export development |
 
 Build explicitly:
 
 ```powershell
 pio run -e p6
 pio run -e p7
+pio run -e p8
 ```
 
 Do not upload changed firmware without explicit authorization. Do not run persistent fingerprint operations during routine validation.
