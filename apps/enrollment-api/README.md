@@ -108,4 +108,9 @@ All SQL values are parameterized. Request bodies and biometric payloads are not 
 
 ## Current status
 
-SQL schema and the first Node.js + TypeScript API implementation are committed. They have **not yet been installed, built or tested on the user's XAMPP machine**. React-to-API integration and P8.6 end-to-end persistence/retrieval testing remain pending.
+- SQL schema and Node.js + TypeScript API are committed.
+- User-confirmed local validation: API typecheck and production build passed; `GET /health` reported database connected.
+- User-confirmed P8.5: React successfully saved an enrollment into the XAMPP MySQL database after the frontend/backend CORS origin configuration was corrected.
+- P8.6 retrieval and independent integrity verification remain pending.
+
+See [P8.6 database retrieval test](../../tests/P8-Data-communication/P8.6-database-retrieval.md) for the safe read-back procedure. The `tests/P8-Data-communication` directory is newly established by this test document.
