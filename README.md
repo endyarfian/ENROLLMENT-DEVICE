@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** defined; implementation not started. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
+- **P8 — Data Communication:** defined; P8.1 source audit indicates export is feasible with a custom receiver/parser; hardware verification is pending. Scope: read-only R503 template export, USB transfer to React, and storage/retrieval through a local Node.js API + PostgreSQL in Laragon.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
