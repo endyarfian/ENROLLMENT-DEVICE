@@ -9,7 +9,7 @@ class DeviceEventManager {
 public:
   void serviceHandshakeEvents(const DeviceStatus &status);
   void updateFingerPresence(bool present, bool stateKnown,
-                            bool sessionActive);
+                            bool sessionActive, bool eventsEnabled = true);
   void serviceFingerEvents(bool sessionActive);
 
 private:
