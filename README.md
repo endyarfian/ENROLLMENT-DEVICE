@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 f
 
 - **P6:** validated protocol baseline in `src/protocol/`.
 - **P7:** stabilization firmware in `src/firmware-stabilization/`; P7.7 hardware regression passed for the executed scope, with documented caveats.
-- **P8 — Data Communication:** P8.2 firmware export and P8.3 HTML Host Test Client transfer validation passed on R503 slots 1 and 2 (1536 bytes each, CRC32 verified). P8.4 React + Vite + TypeScript source is committed; local build and browser/hardware validation are pending. P8.5 API/PostgreSQL and P8.6 end-to-end verification remain ahead.
+- **P8 — Data Communication:** P8.2 firmware export, P8.3 HTML Host Test Client, and P8.4 React front-end core workflow passed for R503 slots 1 and 2 (1536 bytes each, CRC32 verified; React also calculates SHA-256). P8.5 local Node.js API/PostgreSQL persistence is next. P8.5 API/PostgreSQL and P8.6 end-to-end verification remain ahead.
 - **Firmware identity:** `1.0.0-dev`; `device_id: null` is valid for local USB operation. Backend registration is not required.
 - **PlatformIO default:** `p6`; do not change without explicit release approval.
 
@@ -72,7 +72,7 @@ The existing safe client supports handshake, read-only inspection, events, and a
 
 ## Fingerprint data safety
 
-Latest post-export read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty. Preserve slots 1 and 2. P8.2/P8.3 export was hardware-verified for both occupied slots using 1536-byte transfer and host-side CRC32 validation. The React P8.4 app is not yet build/browser/hardware-verified.
+Latest post-export read-only sensor state: count **2**, slot 1 occupied, slot 2 occupied, slot 3 empty. Preserve slots 1 and 2. P8.2/P8.3 export was hardware-verified for both occupied slots using 1536-byte transfer and host-side CRC32 validation. The React P8.4 core browser-to-device export workflow has passed for slots 1 and 2; supplementary cleanup checks are tracked in the P8.4 validation report.
 
 ## Development boundaries
 
