@@ -1,28 +1,29 @@
 # P7 Firmware Stabilization Source
 
-This directory is the isolated P7 working copy of the validated P6 protocol firmware. P7 stabilization changes are developed here so the P6 baseline under `src/protocol/` remains unchanged.
+This directory is the isolated P7 stabilization copy of the validated P6 protocol firmware. P7 changes are kept here so the P6 baseline under `src/protocol/` remains unchanged.
 
 ## Structure
 
-The existing P6 module directories are retained because P7 stabilizes these modules rather than introducing a new product feature. The P7-specific lifecycle change is in:
+The existing P6 module directory labels are retained because P7 stabilizes those modules rather than introducing new product features. P7-specific changes include:
 
-- `P6.1-B-handshake-status/session_manager.*`: explicit session deactivation.
-- `p6_main.cpp`: USB CDC disconnect detection and reset of volatile enrollment preparation/capture state.
+- Explicit host session activation/deactivation around successful HELLO and USB CDC disconnect.
+- Reset of volatile enrollment and pending session-event state at session boundaries.
+- Central authorization gate before commands can access protocol services or the R503.
+- R503 bounded recovery using UART restart, password verification, and parameter read.
+- Non-fatal R503 Aura LED command diagnostics.
+- Consistent template-slot boundary validation.
 
-The source filter for PlatformIO environment `p7` includes this directory only. Shared hardware configuration remains in `include/`.
+The OLED currently provides boot-time status only. Its initialized state is not a continuous runtime health signal.
 
 ## Build
 
 ```powershell
 pio run -e p7
-```
-
-P6 baseline remains independently buildable with:
-
-```powershell
 pio run -e p6
 ```
 
+The P7 environment selects this directory only. P6 continues to select `src/protocol/`.
+
 ## Safety boundaries
 
-USB disconnect handling clears only volatile session/enrollment state. It must not issue R503 template store, overwrite, delete, or database-clear commands. Existing fingerprint templates must remain unchanged.
+USB disconnect and R503 recovery must clear only volatile state. Recovery must not read, create, load, store, overwrite, or delete fingerprint templates. Preserve existing fingerprint templates in slots 1 and 2. No firmware upload or persistent operation is authorized by a successful build.
