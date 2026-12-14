@@ -9,7 +9,7 @@ constexpr uint8_t AURA_LED_GRADUAL_OFF = 0x06;
 constexpr uint8_t AURA_LED_ALWAYS_OFF = 0x04;
 
 constexpr uint8_t IDLE_LED_SPEED = 255; // R503 protocol maximum (0-255).
-constexpr uint8_t FEEDBACK_LED_SPEED = 100;
+constexpr uint8_t FEEDBACK_LED_SPEED = 200;
 constexpr uint8_t LED_FLASH_COUNT = 0; // 0 = repeat continuously until interrupted.
 
 // R503 gradual transition duration: 10 ms * speed.
@@ -17,7 +17,7 @@ constexpr uint8_t LED_FLASH_COUNT = 0; // 0 = repeat continuously until interrup
 constexpr uint32_t IDLE_FADE_DURATION_MS =
     10UL * static_cast<uint32_t>(IDLE_LED_SPEED);
 constexpr uint32_t IDLE_OFF_PAUSE_MS = 500UL;
-constexpr uint32_t LED_FLASH_DURATION_MS = 2500UL;
+constexpr uint32_t LED_FLASH_DURATION_MS = 5000UL;
 
 constexpr uint8_t COLOR_RED = FINGERPRINT_LED_RED;
 constexpr uint8_t COLOR_BLUE = FINGERPRINT_LED_BLUE;
