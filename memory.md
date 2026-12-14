@@ -555,3 +555,64 @@ The earlier P8 plan grouped React as P8.3, API/database as P8.4 and E2E as P8.5.
 - Firmware export milestone P8.2 and host transfer harness milestone P8.3 are complete for the tested hardware/slots.
 - Next development stage: implement the actual React + Vite + TypeScript front-end (P8.4), then local API/PostgreSQL (P8.5), followed by full persistence/retrieval integrity test (P8.6).
 - Keep `default_envs = p6`; do not change the PlatformIO default as part of P8.
+
+## 12I. P8.4 React front-end first implementation — 15 December 2026
+
+**Status:** Initial React application source and validation plan are committed to \`main\`. No local npm install/build or React browser/hardware test result has been supplied yet. Do not mark P8.4 PASS until the user reports those checks.
+
+### Repository paths
+
+- Application: \`apps/enrollment-web/\`
+- Main UI: \`apps/enrollment-web/src/App.tsx\`
+- USB/JSON Lines transport: \`apps/enrollment-web/src/lib/protocol.ts\`
+- R503 template export/reassembly/integrity: \`apps/enrollment-web/src/lib/templateExport.ts\`
+- Web Serial type declarations: \`apps/enrollment-web/src/types/web-serial.d.ts\`
+- Vite entry/config/styles: \`index.html\`, \`src/main.tsx\`, \`vite.config.ts\`, \`src/styles.css\`
+- App setup: \`package.json\`, \`tsconfig.json\`, \`README.md\`
+- Manual test plan: \`tests/P8-Data-Communication/P8.4-react-frontend/README.md\`
+
+### Implemented UI and behavior
+
+1. Web Serial request-port flow at 115200 baud.
+2. Protocol 1.0 \`HELLO\` handshake and device identity display.
+3. Read-only queries for template count, next available slot, and slot occupancy for slots 1–3.
+4. Read-only export via \`EXPORT_TEMPLATE\`, four \`READ_TEMPLATE_CHUNK\` commands, and \`END_TEMPLATE_EXPORT\`.
+5. Strict checks for transfer metadata, transfer ID, chunk index, offset, chunk length, Base64 format, exact 1536-byte result, and CRC32.
+6. Calculates SHA-256 using Web Crypto for future database integrity comparison.
+7. Operator name and SIM-valid-until date fields.
+8. Biometric buffer is retained only in a JavaScript \`Uint8Array\` in browser memory after validation; clear action, disconnect, and unmount attempt to zero it.
+9. Serial logs redact Base64 biometric chunks. No localStorage, IndexedDB, file download, or raw biometric payload logging is implemented.
+10. The app does not send operator metadata or biometric bytes to an API yet. Backend persistence belongs to P8.5.
+
+### Important implementation boundaries
+
+- This React app is separate from, and does not replace, \`tests/host-client/index.html\`; the existing HTML harness remains the already-passed P8.3 regression client.
+- P8.4 source is not yet build-verified. The user must run \`npm install\` and \`npm run build\` from \`apps/enrollment-web/\`.
+- Browser validation must use Chrome/Edge desktop on localhost or HTTPS, with PlatformIO Serial Monitor closed before opening the same COM port.
+- Test both existing occupied slots 1 and 2; expected historical CRC32 values are slot 1 \`0xFDF00704\`, slot 2 \`0x565EAE98\`. SHA-256 values are to be captured from the React app, not assumed.
+- After React tests, re-check sensor count and slots read-only: count 2; slots 1 and 2 occupied; slot 3 empty.
+- Do not invoke \`ENROLL_COMMIT\`, \`storeModel\`, overwrite, delete, \`deleteModel()\`, or \`emptyDatabase()\`. Preserve slots 1 and 2.
+- Keep \`default_envs = p6\`; do not change the PlatformIO default.
+- Browser zeroing is best-effort and cannot guarantee erasure of all browser/runtime-managed copies.
+
+### P8 stage numbering
+
+The active execution breakdown is:
+- P8.1 — R503 export feasibility: PASS.
+- P8.2 — firmware template export: hardware PASS for slots 1 and 2.
+- P8.3 — existing HTML Host Test Client transfer/reassembly/CRC32: PASS for slots 1 and 2.
+- P8.4 — production React front-end: source committed; npm build and browser/hardware tests pending.
+- P8.5 — local Node.js + TypeScript API and PostgreSQL BYTEA persistence: not started.
+- P8.6 — end-to-end persistence/retrieval/SHA-256 verification: not started.
+
+Relevant commits for the P8.4 source sequence:
+- \`355ee506e6396d70ebc1d9709e2d61042d90bdd3\` — package manifest.
+- \`db93d454f5ae521664841fad1e23843fc55487f3\` — Web Serial protocol client.
+- \`9d91508be07c346ba69de8d66e591e1a6bd59eeb\` — template reassembly and integrity helper.
+- \`3347bd762824d95d17bcc6595b041ec6a2f5d821\` — React UI.
+- \`fbb1afe8d9afc639a5e55045f3c8c58348adb59c\` — refresh error handling.
+- \`2667e20b948e8fb1108f63b42fa139466c5f54cf\` — P8.4 validation plan.
+- \`89ec42283e65ff5bb27308ec38c53bf709198700\` — P8 milestone README update.
+- \`b47906adca16a00c6086e6b31cee20aed5a7306c\` — project status update.
+- \`7dd22f9398df52c443a611bef8751eaa36d4fb42\` — root README update.
+
