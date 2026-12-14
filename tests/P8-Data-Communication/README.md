@@ -1,151 +1,121 @@
 # P8 — Data Communication
 
-**Status:** Revised P8.2 implementation for the R503's 1536-byte template and chunked USB transfer is committed to `main`; build and hardware validation are pending.  
-**Repository:** `endyarfian/ENROLLMENT-DEVICE` · **Branch:** `main`
+**Current milestone:** P8.1 feasibility, P8.2 firmware export, and P8.3 Host Test Client transfer validation have passed for the tested R503 hardware and occupied slots 1 and 2. P8.4 React front-end source is committed; local build and browser/hardware validation are pending.
+
+**Repository:** \`endyarfian/ENROLLMENT-DEVICE\` · **Branch:** \`main\`
 
 ## Objective
 
-Prove the first centralized biometric data path:
+Validate the first centralized biometric data path:
 
-`GROW R503 → ESP32-C3 template export → USB CDC → React Front-End → local Node.js API → PostgreSQL (Laragon) → retrieve and verify integrity`.
+\`GROW R503 → ESP32-C3 → USB CDC → React Front-End → local Node.js API → PostgreSQL (Laragon) → retrieve and verify integrity\`.
 
-The current scope is only template export, transfer, local database storage, and retrieval. Fleet Device hardware is not available and is not required for P8.
+The current P8 scope is template export, host receipt, local database persistence, and retrieval. Fleet Device hardware is not available and is not a P8 dependency.
 
 ## Agreed architecture
 
 - Enrollment Device: ESP32-C3 + GROW R503; USB CDC at 115200 baud; sensor UART at 57600 baud.
-- Host: React + Vite + TypeScript using Web Serial.
+- Front-End: React + Vite + TypeScript using Web Serial.
 - Backend: local Node.js + TypeScript REST API.
 - Database: PostgreSQL running under Laragon.
 - React must not connect directly to PostgreSQL; all database access goes through the local API.
-- Firmware does not connect directly to PostgreSQL, Supabase, or the internet.
-- Local USB operation does not require backend registration. `device_id: null` remains valid.
+- Firmware communicates over USB only; it does not connect directly to PostgreSQL, Supabase, or the internet.
+- Local USB operation does not require backend registration. \`device_id: null\` is valid.
 - Supabase production, Tauri, SQLite offline cache, Vercel, MQTT, Fleet Device import, whitelist assignment, and vehicle tests are outside P8.
 
-## Work breakdown
+## Work breakdown and current status
+
+| Stage | Scope | Status |
+|---|---|---|
+| P8.1 | R503 template export feasibility, manual/library audit | PASS |
+| P8.2 | ESP32-C3 read-only 1536-byte export and chunked USB protocol | HARDWARE PASS for slots 1 and 2 |
+| P8.3 | Existing HTML Host Test Client: chunk reassembly and CRC32 | PASS for slots 1 and 2 |
+| P8.4 | React + Vite + TypeScript front-end | SOURCE COMMITTED; build/browser tests pending |
+| P8.5 | Local Node.js + TypeScript API and PostgreSQL | Not started |
+| P8.6 | End-to-end persistence, retrieval and integrity test | Not started |
 
 ### P8.1 — R503 Template Export Feasibility
-Audit the exact pinned Adafruit Fingerprint library and current P6/P7 services. Establish the real read-only export API/command sequence, payload length, packet framing, transfer limits, timeout behavior, and integrity checks. Distinguish source-level evidence from hardware proof.
 
-**Corrected source finding:** GROW R503 manual v1.4 specifies 1536-byte templates and distinguishes them from 512-byte characteristic values. The previous audit conflated those sizes. The manual specifies packet identifiers DATA (0x02) and END_DATA (0x08), with configurable 32/64/128/256-byte payloads. See [P8.1 audit report](./P8.1-template-export-feasibility/AUDIT-REPORT.md).
+GROW R503/R503-M22 User Manual v1.4 distinguishes **Characteristic value size = 512 bytes** from **Template size = 1536 bytes**. The pinned Adafruit Fingerprint Sensor Library 2.1.4 provides the read-only \`loadModel(slot)\` + \`getModel()\` sequence. The manual describes UpChar (0x08), DATA (0x02), END_DATA (0x08), and packet payload sizes 32/64/128/256 bytes.
+
+The initial 512-byte assumption was incorrect and is superseded. See [P8.1 audit report](./P8.1-template-export-feasibility/AUDIT-REPORT.md).
 
 ### P8.2 — Firmware Template Export
-After P8.1, implement a dedicated read-only export command in the P7 stabilization codebase. Use bounded transfer framing; include transfer identity, slot, length/chunk metadata, and integrity validation as justified by the audit. Enforce an active USB session and reject invalid slots or incomplete requests.
 
-Export must not create, overwrite, commit, or delete a sensor template. Preserve P6 and `default_envs = p6`. Build and hardware-test separately; firmware upload requires explicit user authorization.
+The isolated firmware source is under \`src/data-communication/\`, using the dedicated PlatformIO \`[env:p8]\`. \`default_envs = p6\` remains unchanged.
 
-**Exit gate:** actual template bytes exported with matching length/checksum, while template count and occupied slots remain unchanged.
+The read-only export protocol:
+1. \`EXPORT_TEMPLATE {slot}\` reads the selected R503 template and returns metadata only.
+2. \`READ_TEMPLATE_CHUNK {transfer_id, chunk_index}\` returns one 384-byte chunk as Base64.
+3. \`END_TEMPLATE_EXPORT {transfer_id}\` releases the temporary firmware RAM cache.
 
-### P8.3 — React Front-End
-Build the React + Vite + TypeScript test UI. Connect through Web Serial, perform HELLO/session handling, initiate export, reassemble the transfer, validate integrity, and collect operator metadata.
+The receiver validates sensor packet address, packet type, packet length and checksum; reads the sensor's packet-size parameter without changing it; and requires exactly 1536 bytes through END_DATA. The firmware cache expires after 60 seconds and clears on END, new export, or USB session deactivation.
 
-### P8.4 — Local API and PostgreSQL
-Build a Node.js + TypeScript REST API connected to Laragon PostgreSQL. Store template binary as `BYTEA`, with operator/template metadata and an enrollment/export audit record. Use parameterized SQL, validation, transactions, and backend-only environment credentials. Ordinary list responses must not expose template bytes.
+**User-supplied hardware evidence — PASS for slots 1 and 2:**
+- Both exports returned 1536 bytes, sensor packet payload size 128, and 12 sensor packets.
+- Each export transferred as four chunks of 384 bytes.
+- Slot 1 CRC32: \`0xFDF00704\`.
+- Slot 2 CRC32: \`0x565EAE98\`.
+- Both \`END_TEMPLATE_EXPORT\` responses returned \`released=true\`.
+- No persistent sensor write, overwrite, commit, or delete operation was performed.
 
-### P8.5 — End-to-End Test
-Test export → USB → React → API → PostgreSQL → retrieval. Compare exact byte length and SHA-256; verify the R503 template count and occupied slots remain unchanged.
+### P8.3 — Host Test Client Transfer Validation
+
+The existing \`tests/host-client/index.html\` harness successfully performed Web Serial handshake, export metadata validation, four-chunk Base64 decoding/reassembly, 1536-byte length validation and CRC32 comparison for slots 1 and 2. It redacts Base64 payload from logs and clears its assembled buffer after validation.
+
+This PASS applies to the existing HTML/JavaScript host-test harness. It is not evidence that the production React application has passed; that is P8.4.
+
+### P8.4 — React Front-End
+
+Application source: [\`apps/enrollment-web/\`](../../apps/enrollment-web/). Validation plan: [\`P8.4 React Front-End\`](./P8.4-react-frontend/README.md).
+
+Current source includes:
+- Vite + React + TypeScript application scaffold.
+- Web Serial connection at 115200 baud and protocol 1.0 HELLO.
+- Device identity, template count, next available slot and read-only slot inspection.
+- Read-only template export through the three P8 commands.
+- Strict transfer metadata, transfer ID, chunk index, offset, length and Base64 checks.
+- 1536-byte reassembly, CRC32 verification and SHA-256 calculation.
+- Operator name and SIM-valid-until fields.
+- In-memory template buffer with clear/disconnect/unmount cleanup.
+- Redacted serial diagnostics; no localStorage/IndexedDB persistence or biometric payload logging.
+
+**Not yet verified:** \`npm install\`, \`npm run build\`, browser connection, and hardware export using this React application. Operator metadata is currently local UI state and is not sent to a backend.
+
+### P8.5 — Local API and PostgreSQL
+
+Planned local Node.js + TypeScript REST API connected to PostgreSQL under Laragon. Store template binary as \`BYTEA\`, with operator/template metadata and an enrollment/export audit record. Use parameterized SQL, input validation, transactions and backend-only environment credentials. Ordinary list/detail responses must not expose template bytes.
+
+### P8.6 — End-to-End Test
+
+Validate React export → API submission → PostgreSQL storage → retrieval. Compare byte length, CRC32 and SHA-256; verify R503 count and occupied slots remain unchanged.
 
 ## Data and security rules
 
-- Fingerprint templates are sensitive biometric data. Do not treat them as ordinary operator profile fields.
+- Fingerprint templates are sensitive biometric data; do not treat them as ordinary operator profile fields.
 - Do not store fingerprint images; P8 concerns R503 template data only.
-- Do not expose raw template bytes in normal list/detail responses or browser logs.
+- Do not expose raw template bytes in normal list/detail responses, logs, localStorage or IndexedDB.
 - Keep PostgreSQL credentials on the backend, never in React or firmware.
-- Use a template format/version identifier; do not assume format details without library/protocol evidence.
-- SHA-256 verifies transfer integrity, not authenticity or confidentiality. Production encryption, key management, authorization, retention, and audit policy must be designed before Supabase deployment.
+- SHA-256 verifies byte integrity, not authenticity or confidentiality.
+- Production encryption, key management, authorization, retention and audit policy must be designed before production/Supabase deployment.
+- Browser buffer zeroing is best-effort and cannot guarantee removal of runtime-managed copies.
 
 ## Hardware safety and constraints
 
-- Latest confirmed sensor state: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3.
-- Preserve slots 1 and 2.
-- P8.1 must be read-only. No `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()` during export validation.
-- Slot count/info is not template export. Export is proven only after actual bytes are received and integrity-checked.
-- No firmware upload without explicit authorization.
-- P7.7 passed only for its documented executed scope; P8 is new feature work.
+- Latest post-export read-only checks: template count 2; slot 1 occupied; slot 2 occupied; slot 3 empty.
+- Preserve slots 1 and 2 during remaining P8 tests.
+- No \`ENROLL_COMMIT\`, \`storeModel\`, overwrite, delete, \`deleteModel()\`, or \`emptyDatabase()\` during export validation.
+- Do not upload changed firmware without explicit authorization.
+- A source commit or successful build is not a hardware pass.
 
 ## Non-goals
 
-Fleet Device template import, MQTT, whitelist assignment, Supabase production integration, Edge Functions, Tauri packaging, SQLite offline queue, Vercel deployment, and vehicle testing.
+Fleet Device template import, MQTT, whitelist assignment, Supabase production integration, Edge Functions, Tauri packaging, SQLite offline queue, Vercel deployment and vehicle testing.
 
 ## Current baseline
 
-- P6: validated protocol baseline in `src/protocol/`.
-- P7: stabilization firmware in `src/firmware-stabilization/`, entry `p7_main.cpp`.
-- Protocol version 1.0; firmware identity `1.0.0-dev`; `device_id: null`.
-- PlatformIO default remains `p6`.
-- Existing R503 slots 1 and 2 must remain intact.
-
-Existing build commands:
-
-```powershell
-pio run -e p6
-pio run -e p7
-```
-
-
-### P8.3 — R503 Template Transfer Diagnostics
-
-The first P8 hardware run confirmed USB CDC, HELLO, PING, GET_INFO, GET_STATUS, GET_CAPABILITIES, and read-only slot inspection. Both `EXPORT_TEMPLATE` slot 1 and slot 2 returned `TEMPLATE_TRANSFER_INVALID`. Before and after checks reported count 2, slots 1/2 occupied, slot 3 empty.
-
-A diagnostic parser revision now reports non-biometric transfer metadata on failure: failure stage, packet index/type/length, header scan count, received body byte count, and checksum values when available. It also scans for the `EF01` packet marker within a small bounded noise window. No template bytes are logged in diagnostics.
-
-Possible failure stages include `HEADER_TIMEOUT`, `PACKET_LENGTH`, `PACKET_TYPE`, `ADDRESS_MISMATCH`, `BODY_TIMEOUT`, and `CHECKSUM_MISMATCH`. These are diagnostic classifications, not yet evidence of the actual hardware cause. The next test must capture the returned failure stage before changing expected packet framing.
-
-**Safety:** this remains read-only (`loadModel` + `getModel`). No commit/store/delete/empty operation is added. Preserve slots 1 and 2. Build the updated P8 environment before upload; upload requires explicit authorization.
-
-### Current P8.2 source files
-
-- `src/data-communication/p8_main.cpp`
-- `src/data-communication/protocol_handler.cpp` / `.h`
-- `src/data-communication/template_export_service.cpp` / `.h`
-- `platformio.ini` — isolated `[env:p8]`; `default_envs = p6` is unchanged.
-
-Build command to run locally after pulling:
-
-```powershell
-pio run -e p8
-```
-
-Do not upload yet. First inspect the build output and correct any compile issues; hardware upload requires explicit authorization.
-
-
-## P8 build verification — user-reported result
-
-- Command: `pio run -e p8`
-- Result: **SUCCESS** — `Successfully created ESP32-C3 image`; 1 succeeded, 0 failed.
-- Duration: 92.69 seconds.
-- This confirms the isolated P8 environment compiles and produces an ESP32-C3 firmware image.
-- This is build evidence only. No P8 firmware upload or R503 template-export hardware test is confirmed by this result. P8.1 hardware verification and P8.2 hardware verification remain pending.
-
-
-### P8.3 packet-size diagnosis update
-
-The first diagnostic run showed `packet_type=2` and `packet_length=130` for the first R503 DATA packet. This is consistent with a 128-byte payload plus 2 checksum bytes. The R503 manual states 128-byte packet payload is the default and packet length is N+2; the Adafruit extractor example uses 256-byte payload packets and therefore does not describe this device's current packet configuration.
-
-Historical intermediate parser note (superseded): commit `f353d3d` introduced variable packet-size parsing but still incorrectly capped the template at 512 bytes. The R503 manual's 1536-byte template specification and subsequent fifth-DATA-packet hardware log exposed that remaining size error.
-
-
-## P8.3 configuration-aware R503 packet transfer — 15 December 2026
-
-- Updated `src/data-communication/template_export_service.cpp` to call `finger.getParameters()` before export. In the pinned Adafruit Fingerprint Sensor Library 2.1.4, this method maps the sensor packet-size register codes to actual payload byte sizes (32, 64, 128, or 256) in the public `finger.packet_len` field. The export path uses that mapped byte size; it does not call `setPacketSize()` or alter sensor configuration.
-- Historical intermediate behavior (superseded): the receiver used `512 / packetPayloadSize` as its packet count. This was wrong for the R503 template and has been replaced by a 1536-byte bounded receive-until-END_DATA parser.
-- Successful metadata now includes the sensor packet payload size and packet count. The Host Test Client preserves the structured firmware error and prints `failure_stage`, packet index/type/length, header bytes scanned, and body bytes received without logging biometric payload.
-- Firmware source commit: `02453f30d77ea22fe1e083a37038c73f2d668327`. Host Test Client commit: `5168d1a147c3784ecdd2005e3c38bfc359370e87`.
-- Source implementation is committed but **build and hardware verification are pending**. The user-described mock parser tests are treated as simulation-only evidence; they have not been independently reproduced in this session. Do not upload this changed firmware until the P8 build passes and the user explicitly authorizes the upload.
-- Preserve fingerprint slots 1 and 2. No template write, overwrite, enrollment commit, or deletion is part of this export path.
-
-
-## P8.2 revised implementation — 15 December 2026
-
-The previous 512-byte assumption was incorrect for the GROW R503 template. The R503 manual specifies **1536 bytes per template** and separately lists a 512-byte characteristic value. The user's hardware log showed a fifth 128-byte DATA packet after the previous parser had already accumulated 512 bytes, consistent with the 1536-byte specification.
-
-The revised firmware implementation now:
-- Receives the full 1536-byte sensor stream until END_DATA (0x08), with bounded packet count and per-packet checksum/address validation.
-- Uses the sensor's read-only packet-size parameter (32/64/128/256 bytes).
-- Caches the complete export temporarily in RAM.
-- Exposes `EXPORT_TEMPLATE`, `READ_TEMPLATE_CHUNK`, and `END_TEMPLATE_EXPORT`.
-- Transfers four 384-byte chunks, each Base64 encoded, keeping each JSON response within the 1024-byte line limit.
-- Clears the firmware cache on END, 60-second timeout, new export, or USB session deactivation.
-- Reassembles and validates 1536 bytes + CRC32 in the Host Test Client; biometric Base64 data is redacted from logs and the host buffer is zeroed after validation.
-
-**Current gate:** source commits are present on `main`; user must pull and run `pio run -e p8`. This source revision has not yet been build-verified or uploaded. Do not upload without explicit authorization. First hardware export test must be slot 1 only, followed by read-only slot/count verification.
+- P6: validated protocol baseline in \`src/protocol/\`.
+- P7: stabilization firmware in \`src/firmware-stabilization/\`.
+- P8: isolated firmware in \`src/data-communication/\`; \`[env:p8]\`.
+- Protocol version 1.0; firmware identity \`1.0.0-dev\`; \`device_id: null\`.
+- PlatformIO default remains \`p6\`.
