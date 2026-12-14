@@ -115,3 +115,8 @@ The earlier backend-provisioned device-ID workflow was a proposal, not an implem
 - Preserve slots 1 and 2.
 - No persistent fingerprint operation or firmware upload without explicit user authorization.
 - A build pass is not a hardware pass; template export is proven only with actual bytes and integrity evidence.
+
+
+### P8 build verification update
+
+User-reported `pio run -e p8` completed successfully: ESP32-C3 image created, 1 environment succeeded, duration 92.69 seconds. This confirms compilation/image generation only; no upload or R503 export hardware test is confirmed. P8 hardware verification remains pending.
