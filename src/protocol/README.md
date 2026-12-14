@@ -13,37 +13,29 @@ src/protocol/
 ├── protocol_handler.h
 ├── protocol_handler.cpp
 ├── P6.1-A-json-lines/
-│   ├── json_line_transport.h
-│   └── json_line_transport.cpp
 ├── P6.1-B-handshake-status/
-│   ├── session_manager.h
-│   └── session_manager.cpp
 ├── P6.1-C-events/
-│   ├── device_event_manager.h
-│   └── device_event_manager.cpp
 ├── P6.2-A-template-count/
-│   ├── template_count_service.h
-│   └── template_count_service.cpp
 ├── P6.2-B-template-slot/
-│   ├── template_slot_service.h
-│   └── template_slot_service.cpp
-└── P6.2-C-slot-allocation/
-    ├── slot_allocation_service.h
-    └── slot_allocation_service.cpp
+├── P6.2-C-slot-allocation/
+└── P6.3-A-enrollment-preparation/
+    ├── enrollment_preparation_service.h
+    └── enrollment_preparation_service.cpp
 ```
 
 ## Responsibility by milestone
 
 | Module | Responsibility |
 |---|---|
-| P6.1-A JSON Lines | USB CDC line framing, LF/CRLF handling, 1024-byte limit, overlong-line recovery |
-| P6.1-B Handshake & Status | Validate successful HELLO response before opening the protocol session |
-| P6.1-C Events | DEVICE_READY / DEVICE_WARNING and edge-triggered finger presence events |
-| P6.2-A Template Count | Read-only R503 template count query |
-| P6.2-B Template Slot | Read-only R503 template index table inspection using instruction 0x1F |
-| P6.2-C Slot Allocation | Read-only scan for the first available slot, bounded by sensor-reported capacity |
-| Common protocol handler | Validate JSON command envelopes and create command responses |
-| p6_main.cpp | Hardware initialization and coordination; the only P6 firmware entry point |
+| P6.1-A | USB CDC JSON Lines transport and framing |
+| P6.1-B | HELLO handshake and session validation |
+| P6.1-C | Edge-triggered device and finger presence events |
+| P6.2-A | Read-only R503 template count |
+| P6.2-B | Read-only R503 template slot occupancy bitmap |
+| P6.2-C | Read-only discovery of first available slot |
+| P6.3-A | In-RAM enrollment preparation and cancellation; no biometric write |
+| Common handler | Validate protocol envelopes and handle common commands |
+| p6_main.cpp | Hardware initialization and module coordination; sole setup()/loop() |
 
 ## Build
 
@@ -52,15 +44,14 @@ pio run -e p6
 pio run -e p6 -t upload
 ```
 
-The P6 PlatformIO source filter includes src/protocol/ recursively. Do not add
-another setup() or loop() in a milestone module. Add reusable classes or
-functions and call them from p6_main.cpp.
+P6 PlatformIO source filter includes src/protocol/ recursively. Do not add
+another setup() or loop() in milestone modules.
 
-## Safety boundary
+## Safety boundaries
 
-P6.2-A reads only the template count. P6.2-B reads only the R503 template index
-bitmap (slot occupancy metadata). P6.2-C reads sensor parameters and index
-bitmap pages to identify a candidate empty slot. These stages do not upload or
-download fingerprint template contents, create, search, load, store, overwrite,
-or delete templates. A candidate slot is not reserved; a future write stage
-must re-check occupancy immediately before storing.
+P6.2-A through P6.2-C are read-only. P6.3-A selects the first empty slot and
+holds its number in volatile RAM only. It does not reserve a sensor slot,
+capture an image, create/load/store/search/delete a template, or persist state.
+A future store operation must re-read the selected slot immediately before
+writing and reject if it is occupied. The template read/write/delete
+capabilities remain disabled.
