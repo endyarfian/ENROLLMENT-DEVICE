@@ -33,7 +33,7 @@ uint32_t lastFingerPollAt = 0;
 constexpr uint32_t FINGER_POLL_INTERVAL_MS = 150;
 
 AtomicProtocol::DeviceStatus deviceStatus = {
-    false, false, false, false, false, false
+    false, false, false, false, false, false, false, 0
 };
 
 void emitEvent(const char *eventName, bool includeFingerState = false,
@@ -92,6 +92,26 @@ void emitError(const char *code) {
   Serial.println(line);
 }
 
+void refreshTemplateCountForRequest(const String &line) {
+  JsonDocument request;
+  if (deserializeJson(request, line) != DeserializationError::Ok) return;
+  if (request["type"] != "command" ||
+      request["command"] != "GET_TEMPLATE_COUNT") {
+    return;
+  }
+
+  if (!deviceStatus.sensorReady) {
+    deviceStatus.templateCountKnown = false;
+    return;
+  }
+
+  const uint8_t result = finger.getTemplateCount();
+  deviceStatus.templateCountKnown = (result == FINGERPRINT_OK);
+  if (deviceStatus.templateCountKnown) {
+    deviceStatus.templateCount = finger.templateCount;
+  }
+}
+
 void processReceivedLine() {
   if (rxLine.length() == 0) return;
 
@@ -106,6 +126,8 @@ void processReceivedLine() {
       request["protocol"] == AtomicProtocol::PROTOCOL_VERSION) {
     isHello = true;
   }
+
+  refreshTemplateCountForRequest(rxLine);
 
   String response;
   response.reserve(512);
