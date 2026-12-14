@@ -1,0 +1,3 @@
+{"type":"response","protocol":"1.0","id":"p61b-hello-001","status":"ok","data":{"device_type":"ATOMIC_ENROLLMENT_DEVICE","device_id":null,"firmware_version":"1.0.0-dev","protocol_version":"1.0","hardware":"ESP32-C3","state":"ready"}}
+{"type":"response","protocol":"1.0","id":"p61b-info-002","status":"ok","data":{"device_type":"ATOMIC_ENROLLMENT_DEVICE","device_id":null,"firmware_version":"1.0.0-dev","protocol_version":"1.0","hardware":"ESP32-C3","state":"ready"}}
+{"type":"response","protocol":"1.0","id":"p61b-status-003","status":"ok","data":{"oled":"ok","r503":"ok","display":"awake","finger_present":false,"wakeup_gpio6":"high"}}
