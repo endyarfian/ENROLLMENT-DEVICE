@@ -1,6 +1,7 @@
 #include "protocol_handler.h"
 
 #include <ArduinoJson.h>
+#include <cstring>
 
 namespace AtomicProtocol {
 namespace {
