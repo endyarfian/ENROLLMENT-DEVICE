@@ -1,69 +1,80 @@
 # P7.7 — Hardware Regression Test
 
 ## Objective
-Run controlled regression checks on ESP32-C3 SuperMini, SSD1306 OLED, and R503 after P7 build verification.
+Validate the P7 stabilization firmware on the ESP32-C3 SuperMini with SSD1306 OLED and R503 fingerprint sensor, including USB session stability, reconnect behavior, read-only protocol commands, and fingerprint-template integrity.
 
-## Preconditions
-- P6 and P7 builds passed for the previous source revision, but the subsequent hardware run showed that the session still dropped: PING passed once, then GET_INFO/GET_STATUS/GET_CAPABILITIES returned SESSION_REQUIRED.
-- The latest source adds a 1,000 ms debounce to the USB Serial/JTAG host-absence check to ignore brief SOF-presence gaps.
-- Rerun both P6 and P7 builds after pulling the debounce correction.
-- Obtain explicit authorization before uploading this newly corrected P7 firmware image.
-- Confirm the target is the ESP32-C3 SuperMini on COM7.
-- Record a fresh read-only R503 template count and slot inspection before testing.
-- Latest known sensor snapshot from P6.5: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3. Re-read before testing rather than assuming this snapshot is still current.
-- Templates in slots 1 and 2 must remain intact.
-- No persistent enrollment, template overwrite, delete, or database-clear operation is part of this regression plan.
+## Test environment
+- Board: ESP32-C3 SuperMini (16-pin)
+- Host: Windows Host Test Client using Web Serial
+- Port: COM7
+- Baud rate: 115200
+- Firmware: P7 stabilization image with 1,000 ms USB host-absence debounce
+- Report date: 2026-12-14 (local test timestamps, UTC+7)
 
-## Test sequence
+## Build evidence
+After pulling the USB debounce correction at commit `70d7cb1bc037cd75195897d999a836d4a1917dd2`, the user ran both builds successfully:
+- `pio run -e p6`: SUCCESS, 3.462 s; RAM 15,884 B (4.8%); flash 389,595 B (29.7%).
+- `pio run -e p7`: SUCCESS, 9.749 s; RAM 15,892 B (4.8%); flash 390,479 B (29.8%).
 
-### A. Boot and USB CDC
-- [ ] Build P6 and P7 after the 1,000 ms USB absence debounce correction.
-- [ ] Upload the newly corrected P7 image only after explicit authorization.
-- [ ] Observe boot and OLED startup.
-- [ ] Connect Host Test Client to COM7 at 115200 baud.
-- [ ] Confirm automatic HELLO and expected device type, hardware, protocol, and ready state.
-- [ ] Record whether the ROM boot banner appears before valid JSON; do not treat the banner itself as a protocol response.
+The corrected P7 image was subsequently uploaded to COM7. The upload log from the preceding test session recorded successful firmware write and hash verification. The test logs below identify the running firmware as `1.0.0-dev`, protocol `1.0`, hardware `ESP32-C3`, with `device_id: null`.
 
-### B. Read-only protocol and session persistence
-- [ ] Immediately run PING after HELLO; it must return PONG, not SESSION_REQUIRED.
-- [ ] Run GET_INFO.
-- [ ] Run GET_STATUS.
-- [ ] Run GET_CAPABILITIES.
-- [ ] Run GET_TEMPLATE_COUNT.
-- [ ] Run GET_TEMPLATE_INFO for slots 1, 2, and 3.
-- [ ] Run GET_NEXT_AVAILABLE_SLOT.
-- [ ] Leave the client idle for at least 60 seconds, then run PING again.
-- [ ] Confirm all read-only results are internally consistent.
+## Results
 
-### C. Sensor and display behavior
-- [ ] Confirm R503 readiness is reported.
-- [ ] Confirm OLED boot/status display is visible.
-- [ ] Touch and remove a finger; confirm FINGER_DETECTED and FINGER_REMOVED events.
-- [ ] Observe R503 LED feedback and record any recovery/diagnostic messages.
-- [ ] Do not start an enrollment workflow.
+### A. Boot and handshake — PASS
+- USB port opened at 115200 baud.
+- Host Test Client automatically sent HELLO.
+- HELLO response returned `status: ok`, `state: ready`, `device_type: ATOMIC_ENROLLMENT_DEVICE`, `hardware: ESP32-C3`, `protocol_version: 1.0`.
+- DEVICE_READY event received.
+- ROM boot banner `ESP-ROM:esp32c3-api1-20210207` appeared as non-JSON boot text before the valid HELLO response; this was not a protocol failure.
 
-### D. USB session lifecycle
-- [ ] Physically disconnect USB host while firmware remains powered, if the hardware setup permits this safely.
-- [ ] Reconnect COM7 and confirm automatic HELLO.
-- [ ] Confirm a new authorized session is established and no stale finger event is replayed.
-- [ ] Record separately whether browser Web Serial port close (without physically unplugging USB) leaves the session active. This firmware bus-reset callback does not guarantee detection of a logical browser-port close.
+### B. Protocol session and idle stability — PASS
+Initial session:
+- PING at 22:03:07 — PONG.
+- GET_INFO at 22:03:09 — OK.
+- GET_STATUS at 22:03:13 — OK; reported `oled: ok`, `r503: ok`, `r503_led: ok`, `display: awake`, `finger_present: false`, `wakeup_gpio6: high`.
+- GET_CAPABILITIES at 22:03:14 — OK.
+- PING at 22:05:12 — PONG.
+- After approximately 9 minutes without protocol commands, PING at 22:14:12 — PONG.
 
-### E. Fingerprint integrity
-- [ ] Repeat GET_TEMPLATE_COUNT and GET_TEMPLATE_INFO for slots 1–3.
-- [ ] Confirm template count and slots 1 and 2 are unchanged from the pre-test snapshot.
-- [ ] Confirm no template write/commit/delete/clear command was issued.
+No `SESSION_REQUIRED` response occurred during this session after the debounce correction.
 
-## Evidence to record
-- Upload authorization and upload result.
-- COM port and baud rate.
-- Full serial/host-client log, including boot banner and HELLO.
-- Immediate and delayed PING results.
-- Read-only template state before and after.
-- OLED and R503 readiness observations.
-- Physical USB disconnect/reconnect observations.
-- Any error/recovery messages and whether recovery succeeded.
+### C. USB disconnect and reconnect — PASS
+- At 22:14:24 the Host Test Client reported device lost, serial stream closed, and USB disconnect event.
+- Port reopened at 22:14:32.
+- Automatic HELLO succeeded at 22:14:33 and DEVICE_READY was received.
+- New-session PING at 22:14:37 — PONG.
+- GET_INFO at 22:14:40 — OK.
+- GET_STATUS at 22:14:43 — OK; OLED/R503/R503 LED reported `ok`.
+- GET_CAPABILITIES at 22:14:44 — OK.
 
-## Result
-Status: **IN PROGRESS — 1,000 ms USB absence debounce committed; awaiting local P6/P7 builds and explicit authorization for the new P7 upload.**
+### D. Fingerprint template integrity — FULL PASS
+Read-only inspection after reconnect:
+- GET_TEMPLATE_COUNT: `template_count: 2`.
+- GET_NEXT_AVAILABLE_SLOT: `available: true`, `slot: 3`.
+- GET_TEMPLATE_INFO slot 1: `occupied: true`.
+- GET_TEMPLATE_INFO slot 2: `occupied: true`.
+- GET_TEMPLATE_INFO slot 3: `occupied: false`.
 
-A successful build does not prove hardware behavior. Do not run persistent enrollment, overwrite, delete, or database-clear commands as part of routine regression.
+This matches the preserved baseline. Slots 1 and 2 remain occupied, slot 3 remains empty, and the next available slot remains 3.
+
+## Overall result
+**P7.7 HARDWARE REGRESSION: PASS for the executed test scope.**
+
+Verified in this run:
+- HELLO/DEVICE_READY handshake.
+- PING and read-only information/status/capability commands.
+- Session persistence through approximately 9 minutes of idle time.
+- USB device-loss detection and successful reconnect/new handshake.
+- Read-only template count, slot occupancy, and next-slot allocation.
+- Firmware-reported OLED, R503, and R503 LED readiness.
+
+Scope notes:
+- Finger-detect/remove event behavior was validated in the earlier P6.5-C hardware test, but was not repeated in the supplied P7.7 log.
+- The observed disconnect was reported by the Host Test Client as a device-lost/USB-disconnect event; this report does not claim that a browser-only logical port close while the physical USB host remains attached was tested.
+- OLED status is the firmware-reported status; no separate visual inspection evidence was included in this log.
+- Production identity/version policy remains open under P7.5. The current development identity (`1.0.0-dev`, `device_id: null`) is intentionally not treated as production provisioning.
+
+## Safety and data integrity
+- Only read-only template inspection commands were used in this regression.
+- No ENROLL_COMMIT, template overwrite, delete, or database-clear command was issued.
+- Fingerprint slots 1 and 2 were preserved.
