@@ -83,6 +83,16 @@ pio run -e p7
 ```
 
 
+### P8.3 — R503 Template Transfer Diagnostics
+
+The first P8 hardware run confirmed USB CDC, HELLO, PING, GET_INFO, GET_STATUS, GET_CAPABILITIES, and read-only slot inspection. Both `EXPORT_TEMPLATE` slot 1 and slot 2 returned `TEMPLATE_TRANSFER_INVALID`. Before and after checks reported count 2, slots 1/2 occupied, slot 3 empty.
+
+A diagnostic parser revision now reports non-biometric transfer metadata on failure: failure stage, packet index/type/length, header scan count, received body byte count, and checksum values when available. It also scans for the `EF01` packet marker within a small bounded noise window. No template bytes are logged in diagnostics.
+
+Possible failure stages include `HEADER_TIMEOUT`, `PACKET_LENGTH`, `PACKET_TYPE`, `ADDRESS_MISMATCH`, `BODY_TIMEOUT`, and `CHECKSUM_MISMATCH`. These are diagnostic classifications, not yet evidence of the actual hardware cause. The next test must capture the returned failure stage before changing expected packet framing.
+
+**Safety:** this remains read-only (`loadModel` + `getModel`). No commit/store/delete/empty operation is added. Preserve slots 1 and 2. Build the updated P8 environment before upload; upload requires explicit authorization.
+
 ### Current P8.2 source files
 
 - `src/data-communication/p8_main.cpp`
