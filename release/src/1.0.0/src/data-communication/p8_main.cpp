@@ -142,7 +142,8 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
                      strcmp(state, "prompt_first") == 0 ||
                      strcmp(state, "lift_first") == 0 ||
                      strcmp(state, "prompt_second") == 0 ||
-                     strcmp(state, "success") == 0;
+                     strcmp(state, "success") == 0 ||
+                     strcmp(state, "ready") == 0;
   if (!valid) {
     emitError("INVALID_ENROLLMENT_UI_STATE", line);
     return true;
@@ -189,6 +190,13 @@ void processReceivedLine(const String &line) {
   if (requestCommandIs(line, "ENROLL_CANCEL") &&
       AtomicProtocol::isTemporaryTemplateCleanupPending()) {
     emitError("TEMPORARY_TEMPLATE_CLEANUP_REQUIRED", line);
+    return;
+  }
+
+  String temporaryStateResponse;
+  if (AtomicProtocol::handleTemporaryTemplateState(
+          line, temporaryStateResponse, session.isActive())) {
+    if (temporaryStateResponse.length() > 0) Serial.println(temporaryStateResponse);
     return;
   }
 
