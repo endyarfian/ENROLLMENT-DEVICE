@@ -705,6 +705,13 @@ void pollFingerPresence() {
   deviceStatus.fingerPresent = currentPresent;
   if (currentPresent && !previousPresent) beginIdleTouch(now);
   if (!currentPresent && previousPresent) finishIdleTouch(now);
+  else if (!currentPresent && suppressTouchReactionUntilLift) {
+    // Clear wake suppression even if the first post-wake image poll missed the held finger.
+    suppressTouchReactionUntilLift = false;
+    touchPressActive = false;
+    longTouchHandled = false;
+    lastActivityAt = now;
+  }
   AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
   AtomicProtocol::observeFingerprintPresence(true, currentPresent);
   const bool fingerprintEventsEnabled =
