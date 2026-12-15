@@ -128,18 +128,26 @@ void processReceivedLine(const String &line) {
       AtomicProtocol::handleTemplateEnrollment(
           line, response, finger, deviceStatus, session.isActive());
 
+  const bool temporaryTemplateDeletionCommand =
+      AtomicProtocol::handleTemporaryTemplateDeletion(
+          line, response, finger, deviceStatus, session.isActive());
+
   const bool templateExportCommand =
       AtomicProtocol::handleTemplateExport(
           line, response, finger, FingerSerial, deviceStatus, session.isActive());
 
   if (!enrollmentCommand && !captureCommand && !templateEnrollmentCommand &&
-      !templateExportCommand) {
+      !temporaryTemplateDeletionCommand && !templateExportCommand) {
     AtomicProtocol::handleLine(line, response, deviceStatus);
   }
 
   if (requestCommandIs(line, "ENROLL_COMMIT") && responseIsSuccessful(response)) {
+    // Keep the prepared slot reservation alive until the database confirms
+    // persistence and ENROLL_DELETE_TEMPORARY verifies sensor-side cleanup.
     AtomicProtocol::resetFingerprintCapture();
-    AtomicProtocol::resetEnrollmentPreparation();
+  }
+  if (requestCommandIs(line, "ENROLL_DELETE_TEMPORARY") && responseIsSuccessful(response)) {
+    AtomicProtocol::resetFingerprintCapture();
   }
 
   if ((requestCommandIs(line, "ENROLL_CANCEL") ||
