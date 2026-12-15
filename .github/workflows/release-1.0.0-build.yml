@@ -1,5 +1,7 @@
 name: Release 1.0.0 Build Verification
 
+# Includes the P8.8 two-finger batch API, dashboard and firmware integration.
+
 on:
   push:
     paths:
