@@ -26,6 +26,7 @@ export default function App() {
   const [enrollmentStarted, setEnrollmentStarted] = useState(false);
   const [preparedSlot, setPreparedSlot] = useState<number | null>(null);
   const [captureComplete, setCaptureComplete] = useState(false);
+  const [temporaryRecoveryPending, setTemporaryRecoveryPending] = useState(false);
   const [notice, setNotice] = useState("Hubungkan Enrollment Device melalui USB untuk memulai.");
   const [noticeKind, setNoticeKind] = useState<"info" | "success" | "error">("info");
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -61,6 +62,14 @@ export default function App() {
       "GET_NEXT_AVAILABLE_SLOT"
     );
     setNextSlot(next.data.available ? next.data.slot : null);
+
+    const pending = await client.sendCommand<{ pending: boolean; slot: number | null }>("GET_TEMPORARY_STATE");
+    setTemporaryRecoveryPending(pending.data.pending);
+    if (pending.data.pending && pending.data.slot !== null) {
+      setPreparedSlot(pending.data.slot);
+      setEnrollmentStarted(true);
+      setCaptureComplete(true);
+    }
 
     const slotResults: SlotState[] = [];
     for (const slot of [1, 2, 3]) {
@@ -153,6 +162,7 @@ export default function App() {
         throw new Error("Perangkat tidak memberikan slot temporary yang aman.");
       }
       setPreparedSlot(response.data.slot);
+      setTemporaryRecoveryPending(false);
       setSelectedSlot(String(response.data.slot));
       setEnrollmentStarted(true);
       setCaptureComplete(false);
@@ -216,6 +226,7 @@ export default function App() {
         throw new Error("Temporary fingerprint template was not committed safely.");
       }
       setCaptureComplete(true);
+      setTemporaryRecoveryPending(true);
 
       setNotice("Fingerprint matched. Verifying template transfer...");
       const result = await exportStoredTemplate(client, preparedSlot);
@@ -253,6 +264,7 @@ export default function App() {
         sha256Hex: result.sha256Hex
       });
       setCaptureComplete(true);
+      setTemporaryRecoveryPending(true);
       setNotice("Temporary template recovered and integrity verified. Save to database to finish.");
       setNoticeKind("success");
       appendLog("TEMPORARY TEMPLATE RECOVERY PASS · slot " + preparedSlot);
@@ -280,6 +292,7 @@ export default function App() {
     templateRef.current = null;
     setVerified(null);
     setCaptureComplete(false);
+    setTemporaryRecoveryPending(false);
     setEnrollmentStarted(false);
     setPreparedSlot(null);
     setSavedEnrollment(null);
@@ -292,6 +305,52 @@ export default function App() {
       appendLog("POST-CLEANUP STATUS REFRESH WARNING · " + (error instanceof Error ? error.message : "unknown"));
     }
   };
+  const cancelEnrollment = async () => {
+    const client = clientRef.current;
+    if (!client || !sessionReady || busy || !enrollmentStarted || savedEnrollment) return;
+    const confirmed = window.confirm(
+      "Cancel enrollment? Temporary fingerprint data in the R503 will be deleted and verified empty. If a database save already completed in another browser session, its database record will remain."
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setNotice("Cancelling enrollment and cleaning temporary sensor data...");
+    setNoticeKind("info");
+    try {
+      if (temporaryRecoveryPending && preparedSlot !== null) {
+        const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
+          "ENROLL_DELETE_TEMPORARY", { slot: preparedSlot }, 10000
+        );
+        if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== preparedSlot) {
+          throw new Error("Cancel incomplete: temporary sensor slot could not be verified empty.");
+        }
+        appendLog("CANCEL CLEANUP PASS · temporary slot " + preparedSlot + " verified empty");
+      } else {
+        await client.sendCommand("ENROLL_CANCEL");
+      }
+
+      const readyScreen = await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
+      if (readyScreen.status !== "ok") appendLog("OLED READY SCREEN WARNING · cancellation completed");
+      clearTemplate();
+      setEnrollmentStarted(false);
+      setPreparedSlot(null);
+      setCaptureComplete(false);
+      setTemporaryRecoveryPending(false);
+      setOperatorName("");
+      setSimValidUntil("");
+      setNotice("Enrollment cancelled. Temporary sensor data is cleared.");
+      setNoticeKind("success");
+      appendLog("ENROLLMENT CANCELLED");
+      await refreshDevice(client);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Enrollment cancellation failed.");
+      setNoticeKind("error");
+      appendLog("ENROLLMENT CANCEL FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveEnrollment = async () => {
     if (busy) return;
     // If SQL already confirmed persistence, never POST the same enrollment again.
@@ -498,6 +557,11 @@ export default function App() {
             <button className="button primary export-button" onClick={() => void runGuidedCapture()} disabled={!canCapture}>
               Fingerprint Capture
             </button>
+            {enrollmentStarted && !savedEnrollment && (
+              <button className="button danger" onClick={() => void cancelEnrollment()} disabled={busy}>
+                Cancel Enrollment
+              </button>
+            )}
           </div>
           {enrollmentStarted && captureComplete && !verified && !savedEnrollment && (
             <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || !preparedSlot}>
