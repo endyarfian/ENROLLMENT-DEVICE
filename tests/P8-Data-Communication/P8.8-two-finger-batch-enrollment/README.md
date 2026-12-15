@@ -20,7 +20,7 @@ Both fingers are equal authentication credentials. RIGHT_THUMB is the required c
 8. If any SQL step fails, the entire transaction rolls back. No temporary R503 slot is deleted on API/database failure.
 9. After API confirmation, dashboard deletes each authorized temporary R503 slot and independently verifies it empty. Final success is displayed only after both cleanups pass.
 10. If cleanup partially fails, retain the database confirmation and retry only remaining cleanup. Do not submit a second batch POST.
-11. Batch request identity is deterministic from both template SHA-256 digests and operator metadata, so a retry after a lost response can be recognized by the API.
+11. Batch request identity is a random UUID generated once per enrollment session and retained in browser session storage for reload recovery; it contains no biometric data. A retry after a lost response uses the same UUID.
 12. ESP32 NVS tracks up to two temporary slot markers. Slots 1 and 2 remain protected.
 
 ## Preconditions
@@ -57,7 +57,7 @@ Both fingers are equal authentication credentials. RIGHT_THUMB is the required c
 - **Cancel after right capture:** clear the active preparation, delete the right temporary slot, verify empty, and create no database row.
 - **Cancel after both captures:** delete both temporary slots and verify each empty; create no database row.
 - **Database validation/SQL failure:** transaction must roll back operator, both templates and batch audit event. Both sensor slots remain available for retry.
-- **Lost API response after commit:** retry with the same deterministic request UUID; API must return the existing batch result rather than create a duplicate operator.
+- **Lost API response after commit:** retry with the same per-session request UUID; API must return the existing batch result rather than create a duplicate operator.
 - **First cleanup succeeds, second cleanup fails:** the LEFT_THUMB temporary slot is deleted first (higher allocated slot), leaving RIGHT_THUMB as the unambiguous remaining slot. Do not show final success. Retry only the remaining slot; do not repeat batch persistence.
 - **Reload after database commit but before cleanup completes:** use the retained request UUID and `GET /api/v1/enrollments/batch/:requestId` to recover the committed result, then retry cleanup without requiring both template buffers or creating another operator.
 - **USB disconnect after capture:** reconnect, inspect NVS-backed temporary slot list, recover/export each committed template, and continue the batch flow.
