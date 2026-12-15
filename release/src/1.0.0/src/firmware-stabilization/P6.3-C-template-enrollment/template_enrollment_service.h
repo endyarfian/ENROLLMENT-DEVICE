@@ -13,6 +13,7 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
                               const DeviceStatus &status,
                               bool protocolSessionActive);
 void restoreTemporaryTemplateRecoveryState();
+bool isTemporaryTemplateCleanupPending();
 bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
                                      Adafruit_Fingerprint &finger,
                                      const DeviceStatus &status,
