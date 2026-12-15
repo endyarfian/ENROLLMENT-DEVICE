@@ -51,6 +51,7 @@ void addCapabilities(JsonObject data) {
   commands.add("GET_TEMPLATE_INFO");
   commands.add("GET_NEXT_AVAILABLE_SLOT");
   commands.add("ENROLL_PREPARE");
+  commands.add("GET_TEMPORARY_STATE");
   commands.add("ENROLL_CANCEL");
   commands.add("ENROLL_CAPTURE_FIRST");
   commands.add("ENROLL_CAPTURE_SECOND");
