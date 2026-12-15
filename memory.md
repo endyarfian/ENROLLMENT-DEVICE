@@ -860,3 +860,12 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - CI run #12 for latest commit `c58ca7b544520bf7d1acf49e07dbf2d75ab9976a` was queued/in progress at last check. Dashboard and API build steps had passed; firmware job was still running.
 - Run #11 artifact `ATOMIC-ENROLLMENT-DEVICE-1.0.0` is available in GitHub Actions for 30 days. It predates only the final success-cooldown guard; do not represent it as the exact binary for commit `c58ca7b`.
 - No firmware has been uploaded to the physical ESP32-C3. Hardware behavior, OLED animation timing, GPIO6 wake behavior, R503 LED sleep/wake, and end-to-end enrollment regression remain for user testing.
+
+
+### Final CI confirmation — latest tuning source
+
+- Latest source commit `c58ca7b544520bf7d1acf49e07dbf2d75ab9976a` completed CI run #12 successfully.
+- Run #12 passed PlatformIO ESP32-C3 P8 build, firmware artifact staging/upload, React production build, and API typecheck/build.
+- Latest CI artifact: `ATOMIC-ENROLLMENT-DEVICE-1.0.0`, 287,919 bytes, artifact ID `16857044471`, available until 2027-01-14.
+- CI evidence: https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49497346205
+- The artifact is built from the latest tuning source. Hardware visual/behavioral verification remains pending user test; no upload or sensor persistent action was performed by the assistant.
