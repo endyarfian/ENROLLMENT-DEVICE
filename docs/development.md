@@ -41,10 +41,10 @@ For the versioned release source, use the named release environment from its dir
 
 ```powershell
 cd release/src/1.0.0
-pio run -e 1.0.0
+pio run -e 1_0_0
 ```
 
-The release `1.0.0` environment uses the same P8.8 source filter and dependencies as `p8`. The `p8` environment remains available as a development/regression alias. Root `default_envs = p6` is unchanged.
+The release `1_0_0` environment uses the same P8.8 source filter and dependencies as `p8`. The `p8` environment remains available as a development/regression alias. Root `default_envs = p6` is unchanged.
 
 Do not upload merely because a build succeeds. Firmware upload always requires fresh, explicit user authorization.
 
