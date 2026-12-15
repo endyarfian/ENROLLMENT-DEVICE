@@ -60,7 +60,7 @@ Validated data path:
 - Fingerprint mismatch aborts the entire session and invokes tracked cleanup.
 - Slots 1 and 2 remain protected.
 
-The user confirmed the P8.8 workflow behaves as expected. The release workspace now exposes `1.0.0` as its named build environment, with `p8` retained as a development/regression alias. This naming change does not itself constitute a new hardware test. Automated CI run [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed all jobs for main commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`: PlatformIO P8 firmware build, React production build, and Node API typecheck/build.
+The user confirmed the P8.8 workflow behaves as expected. The release workspace now exposes `1_0_0` as its PlatformIO environment name for release version `1.0.0`, with `p8` retained as a development/regression alias. This naming change does not itself constitute a new hardware test. Automated CI run [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed all jobs for main commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`: PlatformIO P8 firmware build, React production build, and Node API typecheck/build.
 
 ### Separate Sensor #1 diagnostic
 
