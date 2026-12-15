@@ -212,9 +212,10 @@ export default function App() {
       const secondCapture = await client.sendCommand("ENROLL_CAPTURE_SECOND");
       if (secondCapture.status !== "ok") throw new Error("Second fingerprint capture failed: " + String((secondCapture.data as Record<string, unknown>).code ?? "sensor error"));
       const commit = await client.sendCommand<{ stored: boolean; slot: number; temporary: boolean }>("ENROLL_COMMIT");
-      if (!commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
+      if (commit.status !== "ok" || !commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
         throw new Error("Temporary fingerprint template was not committed safely.");
       }
+      setCaptureComplete(true);
 
       setNotice("Fingerprint matched. Verifying template transfer...");
       const result = await exportStoredTemplate(client, preparedSlot);
@@ -232,6 +233,33 @@ export default function App() {
       setNotice(error instanceof Error ? error.message : "Fingerprint capture failed.");
       setNoticeKind("error");
       appendLog("GUIDED CAPTURE FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const recoverTemporaryTemplate = async () => {
+    const client = clientRef.current;
+    if (!client || !preparedSlot || busy || verified || savedEnrollment) return;
+    setBusy(true);
+    setNotice("Recovering the temporary sensor template...");
+    setNoticeKind("info");
+    try {
+      const result = await exportStoredTemplate(client, preparedSlot);
+      templateRef.current = result;
+      setVerified({
+        metadata: result.metadata,
+        crc32Hex: result.crc32Hex,
+        sha256Hex: result.sha256Hex
+      });
+      setCaptureComplete(true);
+      setNotice("Temporary template recovered and integrity verified. Save to database to finish.");
+      setNoticeKind("success");
+      appendLog("TEMPORARY TEMPLATE RECOVERY PASS · slot " + preparedSlot);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not recover temporary template.");
+      setNoticeKind("error");
+      appendLog("TEMPORARY TEMPLATE RECOVERY FAILED · " + (error instanceof Error ? error.message : "unknown"));
     } finally {
       setBusy(false);
     }
@@ -471,6 +499,11 @@ export default function App() {
               Fingerprint Capture
             </button>
           </div>
+          {enrollmentStarted && captureComplete && !verified && !savedEnrollment && (
+            <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || !preparedSlot}>
+              {busy ? "Recovering..." : "Recover temporary template"}
+            </button>
+          )}
           <div className="integrity-grid">
             <div><span>Temporary slot</span><strong>{preparedSlot ?? "—"}</strong></div>
             <div><span>Template size</span><strong>1536 <small>bytes</small></strong></div>
