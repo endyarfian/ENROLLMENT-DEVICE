@@ -56,6 +56,7 @@ void addCapabilities(JsonObject data) {
   commands.add("ENROLL_CAPTURE_SECOND");
   commands.add("ENROLL_COMMIT");
   commands.add("ENROLL_DELETE_TEMPORARY");
+  commands.add("ENROLL_UI_STATE");
   commands.add("EXPORT_TEMPLATE");
   commands.add("READ_TEMPLATE_CHUNK");
   commands.add("END_TEMPLATE_EXPORT");
