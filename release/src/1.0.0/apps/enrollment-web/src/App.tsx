@@ -222,7 +222,7 @@ export default function App() {
     setNoticeKind("error");
 
     // Let the device's failure screen remain visible briefly before returning it to ready.
-    await new Promise((resolve) => window.setTimeout(resolve, 2200));
+    await new Promise((resolve) => window.setTimeout(resolve, 3200));
 
     try {
       await client.sendCommand("ENROLL_CANCEL");
