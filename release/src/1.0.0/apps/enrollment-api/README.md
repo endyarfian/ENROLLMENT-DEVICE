@@ -134,6 +134,7 @@ The \`request_id\` is a stable UUID derived by the dashboard from both SHA-256 d
 The original \`POST /api/v1/enrollments\` single-template endpoint remains available for the earlier P8.7 sequential workflow and controlled compatibility testing. The current dashboard uses the batch endpoint.
 
 ### Read endpoints
+- `GET /api/v1/enrollments/batch/:requestId` — checks whether a batch transaction with the supplied UUID has already committed and returns operator/template metadata only. Used to recover the database-confirmed cleanup state after a browser reload; it never returns template bytes.
 
 - `GET /api/v1/enrollments` — list up to 100 records with operator metadata and template count; no template bytes.
 - `GET /api/v1/enrollments/:id` — operator and both template metadata records, including `finger_position`; no template bytes.
