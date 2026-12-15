@@ -70,7 +70,9 @@ bool findFirstEmptySlot(Adafruit_Fingerprint &finger, uint16_t &slot) {
 
   uint8_t cachedPage = 0xFF;
   uint8_t bitmap[INDEX_BYTES_PER_PAGE] = {};
-  for (uint16_t candidate = 1;
+  // Slots 1 and 2 are protected legacy/test templates. Temporary enrollment
+  // allocations begin at slot 3 and never select either protected slot.
+  for (uint16_t candidate = 3;
        candidate <= maxSlot && isValidTemplateSlot(candidate, capacity);
        ++candidate) {
     const uint8_t page = static_cast<uint8_t>(candidate / INDEX_PAGE_SIZE);
