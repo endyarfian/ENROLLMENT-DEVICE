@@ -537,7 +537,7 @@ export default function App() {
         <div>
           <div className="eyebrow">ENROLLMENT DEVICE · VERSION 1.0.0</div>
           <h1>Biometric enrollment</h1>
-          <p>Guided two-capture enrollment with verified database persistence and temporary sensor cleanup.</p>
+          <p>Guided two-thumb enrollment with independent template verification and temporary sensor cleanup.</p>
         </div>
         <div className="protocol-tag">USB CDC <span>115200 BAUD</span></div>
       </section>
@@ -628,7 +628,7 @@ export default function App() {
           <div className="integrity-grid">
             <div><span>Finger step</span><strong>{fingerPosition === "RIGHT_THUMB" ? "1 / 2 · RIGHT" : "2 / 2 · LEFT"}</strong></div>
             <div><span>Operator record</span><strong>{operatorId ? "ID " + operatorId : "New operator"}</strong></div>
-            <div><span>Enrollment</span><strong>{operatorId ? "PARTIAL · 1 / 2" : "NOT SAVED"}</strong></div>
+            <div><span>Enrollment</span><strong>{savedEnrollment?.operator.enrollment_status === "complete" ? "DB COMPLETE · CLEANUP" : operatorId ? "PARTIAL · 1 / 2" : "NOT SAVED"}</strong></div>
           </div>
           <div className="button-row">
             <button className="button primary" onClick={() => void startEnrollment()} disabled={!canStartEnrollment}>
