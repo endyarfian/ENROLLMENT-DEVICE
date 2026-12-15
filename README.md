@@ -1,50 +1,64 @@
-# Enrolment Device 1.0
+# A.T.O.M. Enrollment Device 1.0.0
 
 USB-connected biometric enrollment terminal for the A.T.O.M. fleet platform.
 
-The device uses an ESP32-C3 SuperMini, an OLED status display, and a GROW R503 fingerprint sensor. A computer connects over native USB CDC; the Front-End communicates through Web Serial and the device's JSON Lines protocol.
+The device uses an ESP32-C3 SuperMini, an OLED status display and a GROW R503 fingerprint sensor. A computer connects over native USB CDC; the React dashboard communicates with the device through Web Serial and a JSON Lines protocol.
 
-## Current project status
+## Current baseline
 
-- **Stable baseline:** A.T.O.M. Enrollment Device 1.0.0, P8.8. The user-confirmed workflow includes two-finger enrollment, batch persistence, and verified temporary-template cleanup. See the release workspace for the maintained application and firmware sources.
-- **P6/P7:** retained as historical protocol and firmware-stabilization milestones.
-- **PlatformIO root default:** `p6`; do not change without explicit release approval.
-- **Release build:** GitHub Actions verifies the P8 firmware build and the release dashboard/API builds from `release/src/1.0.0/`.
+- **Stable workflow:** P8.8 — two-finger batch enrollment. The user has confirmed that the complete workflow behaves as expected.
+- **Enrollment sequence:** one Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment → one database transaction → verify cleanup of both temporary R503 slots.
+- **Automated verification:** latest GitHub Actions run [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed for commit `12d3e79001752ec29952e669d51f4fe8d73e06b8` (P8 firmware build, React production build, API typecheck/build).
+- **PlatformIO root default:** `p6`. Keep unchanged unless explicitly approved.
+- **Release workspace:** maintained source is under `release/src/1.0.0/`; build records and CI artifact information are under `release/build/1.0.0/`.
+- **Open hardware investigation:** Sensor #1 responds correctly to isolated raw R503 protocol diagnostics, but its integration through the normal P8.8 firmware has still reported `SENSOR_UNAVAILABLE`. Do not confuse this sensor-specific investigation with the user-confirmed P8.8 baseline.
 
 ## Hardware baseline
 
-- ESP32-C3 SuperMini, 16-pin variant (PlatformIO target: `esp32-c3-devkitm-1`; verify exact clone/revision).
-- 0.96-inch 128×64 I²C OLED (SSD1306 assumed; address configured as `0x3C`).
-- GROW R503 fingerprint sensor, standard 3.3 V variant, WAKEUP enabled.
-- USB-C native USB CDC connection.
+- ESP32-C3 SuperMini, 16-pin variant; PlatformIO target `esp32-c3-devkitm-1`.
+- 128×64 I²C OLED, SSD1306, address `0x3C`.
+- GROW R503 fingerprint sensor with WAKEUP.
+- USB-C native USB CDC.
 
-See [hardware baseline](docs/hardware-baseline.md).
+| Connection | ESP32-C3 |
+|---|---:|
+| OLED SDA | GPIO0 |
+| OLED SCL | GPIO1 |
+| R503 TXD → MCU RX | GPIO4 |
+| R503 RXD ← MCU TX | GPIO5 |
+| R503 WAKEUP (active LOW) | GPIO6 |
+
+R503 UART is 57600 baud; USB CDC is 115200 baud; PlatformIO upload speed is 460800 baud. See [hardware baseline](docs/hardware-baseline.md).
 
 ## Repository layout
 
 ```text
+.github/workflows/              Release build verification workflow
 include/                         Shared hardware configuration
-src/protocol/                    P6 baseline firmware
+src/tests/P0-P5/                 Historical test firmware
+src/protocol/                    P6 protocol firmware
 src/firmware-stabilization/      P7 stabilization firmware
 src/data-communication/          P8 data-communication firmware modules
-src/tests/P0-P5/                 Historical test firmware
-tests/                           Test plans, validation reports and host test client
-release/src/1.0.0/               Maintained 1.0.0 firmware, dashboard and API
+tests/                           Test procedures, reports and host client
+release/src/1.0.0/               Versioned firmware, React dashboard and Node API
+release/build/1.0.0/             Release notes and CI build/artifact record
 docs/                            Hardware, development, status and test history
-memory.md                        Durable project handoff/context
-platformio.ini                   Root P0–P8 development environments
+memory.md                        Durable project handoff and decision history
+platformio.ini                   Root P0–P8 environments (default p6)
 ```
+
+The obsolete root-level `apps/` directory is intentionally absent. The maintained applications exist only under `release/src/1.0.0/apps/`.
 
 ## PlatformIO environments
 
-| Environment | Source selection | Purpose |
+| Environment | Source | Purpose |
 |---|---|---|
-| `p0`–`p5` | Matching `src/tests/Px/` folder | Historical test firmware |
-| `p6` | `src/protocol/` | Validated protocol baseline |
+| `p0`–`p5` | `src/tests/Px/` | Historical hardware/test firmware |
+| `p6` | `src/protocol/` | Protocol baseline |
 | `p7` | `src/firmware-stabilization/` | Stabilization firmware |
-| `p8` | P7 stabilization modules + `src/data-communication/` | Data-communication firmware |
+| `p8` | P7 support modules + `src/data-communication/` | Enrollment data communication |
 
-Build explicitly from the repository root:
+From repository root:
 
 ```powershell
 pio run -e p6
@@ -52,36 +66,40 @@ pio run -e p7
 pio run -e p8
 ```
 
-The release firmware has its own PlatformIO configuration. Build it from the release workspace:
+The versioned release workspace has its own PlatformIO configuration. Build it explicitly:
 
 ```powershell
 cd release/src/1.0.0
 pio run -e p8
 ```
 
-Do not upload changed firmware without explicit authorization. Do not run persistent fingerprint operations during routine validation.
+Do not upload firmware without fresh, explicit authorization. A successful build is not permission to upload.
 
-## Host Test Client
+## Applications
 
-From the repository root:
+- React + Vite + TypeScript dashboard: `release/src/1.0.0/apps/enrollment-web/`
+- Node.js + TypeScript API: `release/src/1.0.0/apps/enrollment-api/`
+- XAMPP MySQL/MariaDB database: `atomic_enrollment`
 
-```powershell
-py -m http.server 8000
-```
+The dashboard communicates with the ESP32-C3 over Web Serial and sends enrollment data to the local API. It never connects directly to MySQL. The unauthenticated API must remain loopback-only and must not be exposed to LAN/public networks.
 
-Open `http://localhost:8000/tests/host-client/` in a Web Serial-capable browser. Close PlatformIO Serial Monitor first if it holds the same COM port.
+## Test documentation
 
-## Fingerprint data safety
+- [Project status](docs/project-status.md)
+- [Development workflow](docs/development.md)
+- [Hardware baseline](docs/hardware-baseline.md)
+- [Test history](docs/test-history.md)
+- [P8 test index](tests/P8-Data-Communication/README.md)
+- [P8.8 two-finger batch test](tests/P8-Data-Communication/P8.8-two-finger-batch-enrollment/README.md)
 
-Never share raw template bytes or Base64. Preserve existing fingerprint records during routine validation. Do not run sensor erase/recovery utilities unless explicitly authorized for a specific sensor.
+## Biometric data safety
+
+- Never paste raw fingerprint template bytes, Base64 payloads or SQL `template_data` into chat, logs or screenshots.
+- Preserve protected sensor slots 1 and 2 during routine tests.
+- Do not run erase/recovery utilities or persistent sensor operations without explicit authorization for the specific operation and sensor.
+- Do not expose the local unauthenticated API to the network.
+- Do not upload firmware without explicit authorization.
 
 ## Development boundaries
 
-- Enrollment Device works over local USB without backend registration.
-- The dashboard sends exported template data to the local Node.js API; it does not connect directly to MySQL/MariaDB.
-- MySQL/MariaDB from XAMPP is the local development database (`atomic_enrollment`).
-- Supabase production integration and Fleet Device distribution are later work, outside the current 1.0.0 baseline.
-
-## Release applications
-
-The maintained React dashboard and Node.js API are located under [release/src/1.0.0/apps](release/src/1.0.0/apps/). Their package manifests, lockfiles and build instructions are maintained together in that release workspace.
+This repository milestone covers the Enrollment Device hardware-to-database communication and enrollment workflow. Fleet Device distribution, fleet assignment, SIM expiry enforcement and broader fleet business workflows are outside the current device scope.
