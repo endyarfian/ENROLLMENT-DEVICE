@@ -37,7 +37,7 @@ P8.7 verified the earlier sequential-save two-finger workflow. P8.8 changes the 
 | P8.5 | Local Node.js API, XAMPP MySQL schema and React database save | PASS — user confirmed enrollment data/template saved in database |
 | P8.6 | Database template retrieval and integrity | PASS — read-back script and SQL metadata/audit checks confirmed |
 | P8.7 | Two-finger sequential enrollment (right save, then left save) | PASS — user confirmed both fingers linked to one operator and both temporary slots cleaned |
-| P8.8 | Two-finger batch enrollment (one Start, one Save, one SQL transaction) | SOURCE IMPLEMENTED — build, database and hardware regression pending |
+| P8.8 | Two-finger batch enrollment (one Start, one Save, one SQL transaction) | SOURCE IMPLEMENTED; automated component builds PASS — XAMPP transaction and hardware regression pending |
 
 ## Stage records
 
