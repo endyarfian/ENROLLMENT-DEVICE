@@ -60,7 +60,7 @@ GitHub Actions workflow `.github/workflows/release-1.0.0-build.yml` verifies:
 2. React TypeScript check and production build.
 3. Node API typecheck and production build.
 
-Latest verified run: [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721), commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`, all jobs successful.
+Latest completed workflow: [#64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344), successful for the release workspace documentation refresh and all three build jobs. P8.8 code baseline commit `12d3e79001752ec29952e669d51f4fe8d73e06b8` was also verified by run #63.
 
 ## Host Test Client
 
