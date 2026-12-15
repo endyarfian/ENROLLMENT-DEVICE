@@ -303,11 +303,11 @@ app.post("/api/v1/enrollments/batch", async (req: Request, res: Response, next: 
     if (prior?.operator_id !== null && prior?.operator_id !== undefined) {
       const operatorId = String(prior.operator_id);
       const [operatorRows] = await connection.execute(
-        "SELECT id AS operator_id, operator_name, sim_valid_until, status, enrollment_status FROM enrollment_operators WHERE id = ?",
+        "SELECT id, operator_name AS name, sim_valid_until, status, enrollment_status, (SELECT COUNT(*) FROM biometric_templates WHERE operator_id = enrollment_operators.id) AS fingerprint_count FROM enrollment_operators WHERE id = ?",
         [operatorId],
       );
       const [templateRows] = await connection.execute(
-        "SELECT id AS template_id, finger_position, sensor_model, template_format, template_length, HEX(sha256) AS sha256, crc32, source_device_id, source_slot FROM biometric_templates WHERE operator_id = ? ORDER BY FIELD(finger_position, 'RIGHT_THUMB', 'LEFT_THUMB')",
+        "SELECT id, finger_position, sensor_model, template_format AS format, template_length AS length, HEX(sha256) AS sha256, crc32, source_device_id, source_slot FROM biometric_templates WHERE operator_id = ? ORDER BY FIELD(finger_position, 'RIGHT_THUMB', 'LEFT_THUMB')",
         [operatorId],
       );
       await connection.commit();
