@@ -67,6 +67,7 @@ bool successScreenActive = false;
 uint32_t successScreenStartedAt = 0;
 bool displaySleeping = false;
 bool lastUsbConnected = false;
+bool suppressTouchReactionUntilLift = false;
 
 const EmojiAnimation IDLE_EMOJIS[] = {
   {emojiSmileFrames, emojiSmileFrameCount},
@@ -193,10 +194,9 @@ void startTouchReaction(uint32_t now) {
 }
 
 void recordIdleTouch(uint32_t now) {
-  touchTimes[touchTimeIndex] = now == 0 ? 1 : now;
-  touchTimeIndex = static_cast<uint8_t>((touchTimeIndex + 1U) % 5U);
   lastActivityAt = now;
   if (displaySleeping) {
+    suppressTouchReactionUntilLift = true;
     displaySleeping = false;
     if (deviceStatus.oledReady) {
       oled.ssd1306_command(SSD1306_DISPLAYON);
@@ -206,12 +206,16 @@ void recordIdleTouch(uint32_t now) {
     drawIdleStatus();
     return;
   }
+  if (suppressTouchReactionUntilLift) return;
+  touchTimes[touchTimeIndex] = now == 0 ? 1 : now;
+  touchTimeIndex = static_cast<uint8_t>((touchTimeIndex + 1U) % 5U);
   if (enrollmentUiActive || successScreenActive) return;
   startTouchReaction(now);
 }
 
-void wakeIdleDisplay() {
+void wakeIdleDisplay(bool touchWake = false) {
   if (!displaySleeping) return;
+  if (touchWake) suppressTouchReactionUntilLift = true;
   displaySleeping = false;
   if (deviceStatus.oledReady) {
     oled.ssd1306_command(SSD1306_DISPLAYON);
@@ -615,6 +619,8 @@ void initializeHardware() {
 // templates and does not create, search, load, store, or delete them.
 void pollFingerPresence() {
   const uint32_t now = millis();
+  deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
+  if (displaySleeping && deviceStatus.wakeupPinLow) wakeIdleDisplay(true);
   if (!deviceStatus.sensorReady) {
     deviceStatus.fingerStateKnown = false;
     AtomicProtocol::observeFingerprintPresence(false, false);
@@ -649,6 +655,7 @@ void pollFingerPresence() {
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
+  if (!currentPresent) suppressTouchReactionUntilLift = false;
   if (currentPresent && !previousPresent) recordIdleTouch(now);
   AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
   AtomicProtocol::observeFingerprintPresence(true, currentPresent);
