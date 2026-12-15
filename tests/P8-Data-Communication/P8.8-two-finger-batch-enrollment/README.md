@@ -107,7 +107,7 @@ Never select or display `template_data`.
 
 ## Verification record — 15 December 2026
 
-<badge>USER-CONFIRMED STABLE</badge>
+**USER-CONFIRMED STABLE**
 
 The user physically exercised the updated P8.8 workflow and confirmed that it behaves as expected. Treat P8.8 as the accepted regression baseline.
 
