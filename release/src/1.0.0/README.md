@@ -2,6 +2,12 @@
 
 This directory is the versioned software snapshot used for A.T.O.M. Enrolment Device 1.0.0 tuning. It contains the ESP32-C3 firmware, React dashboard, and Node.js API.
 
+## Guided enrollment recovery and cancellation
+
+The 1.0.0 guided enrollment frontend queries `GET_TEMPORARY_STATE` after connecting. If firmware reports a pending temporary template restored from NVS, the dashboard restores the temporary slot and reopens the enrollment metadata/recovery controls instead of attempting a second `ENROLL_PREPARE`.
+
+`Cancel Enrollment` clears an uncommitted preparation with `ENROLL_CANCEL`, or deletes only the firmware-authorized temporary slot through `ENROLL_DELETE_TEMPORARY` and requires an empty-slot verification. Slots 1 and 2 remain protected. Cancellation does not delete any database record that may already have been committed; the dashboard warns about this case.
+
 ## Included project files
 
 - `platformio.ini` — PlatformIO environments, pinned platform and library dependencies, and source filters.
