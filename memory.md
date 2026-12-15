@@ -895,3 +895,17 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Dashboard now recognizes the thrown `FINGERPRINTS_DO_NOT_MATCH` error in the guided-capture catch, waits for the firmware's 3-second OLED/LED failure sequence, refreshes device state, then unconditionally clears dashboard capture/preparation state and operator metadata. Start Enrollment becomes available again and Fingerprint Capture stays disabled until a new session is started and metadata is re-entered.
 - No `ENROLL_CANCEL` or sensor delete command is sent for this mismatch: firmware already resets volatile preparation after `createModel()` fails before temporary template storage. Existing stored-template cleanup and DB-confirmed deletion rules are unchanged.
 - Source change committed on `main`; React/CI and physical hardware regression are pending. No firmware upload or persistent R503 operation was performed. Slots 1 and 2 remain protected.
+
+
+## 2026-12-15 — Two-finger enrollment (RIGHT_THUMB + LEFT_THUMB)
+- User decision: each operator must register both thumbs; RIGHT_THUMB is recorded first, LEFT_THUMB second. Both are equal credentials and can independently authenticate with identical access rights. There is no primary/backup distinction.
+- Implemented in versioned release/src/1.0.0/ only:
+  - Firmware OLED prompt state accepts finger_position and renders right/left-specific place, lift and second-capture prompts.
+  - React captures/saves RIGHT_THUMB, cleans and verifies its temporary R503 slot, then asks the admin to start the LEFT_THUMB stage using the same operator metadata and operator ID. Final success occurs only after left-thumb persistence and verified cleanup.
+  - Fingerprint mismatch resets only the current finger stage; a previously saved right-thumb record and operator metadata are retained.
+  - API first POST creates an incomplete operator with RIGHT_THUMB; second POST attaches LEFT_THUMB to the same operator. API enforces right-first order, one record per operator/finger position, and unchanged operator name/SIM validity. Detail/read-back exposes finger position; template retrieval accepts ?finger_position=RIGHT_THUMB|LEFT_THUMB.
+  - SQL schema adds enrollment_operators.enrollment_status, biometric_templates.finger_position, and unique (operator_id, finger_position).
+  - Existing DB migration: release/src/1.0.0/apps/enrollment-api/database/migrations/002_two_finger_enrollment.sql. Back up first, check preflight query (must show no operator with >1 legacy template), then run once.
+- Added test plan tests/P8-Data-Communication/P8.7-two-finger-enrollment/README.md.
+- Commits on main during implementation include API 00e72f8, schema 6861853, migration 3ad8107, API types 521e3bf, firmware prompt 62dec3e, dashboard a4a1464, API order enforcement 0becb0b, docs and test plan through df909ce.
+- CI, SQL migration on the user's XAMPP DB, and hardware test remain unverified. No firmware uploaded; no persistent sensor operation performed; slots 1 and 2 remain protected.
