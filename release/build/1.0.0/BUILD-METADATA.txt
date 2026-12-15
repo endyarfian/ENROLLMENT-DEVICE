@@ -1,0 +1,18 @@
+PRODUCT              : A.T.O.M. ENROLLMENT DEVICE
+RELEASE VERSION      : 1.0.0
+PLATFORM             : ESP32-C3
+PLATFORMIO ENVIRONMENT: 1_0_0
+BUILD STATUS         : SUCCESS
+BUILD DATE           : 2026-12-15 23.50.19 +07:00
+SOURCE COMMIT        : 0a8d37d386156ae0cc9d8e85809c717ff1b43f2e
+GIT WORKTREE         : DIRTY - terdapat perubahan lokal
+BINARY FILE          : ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin
+BINARY SIZE          : 980624 bytes
+SHA256               : CFFE723D81FE21015185E3BAA7F79526C82D189C07E893024A079EC333401C65
+
+BUILD COMMAND:
+pio run -e 1_0_0
+
+NOTE:
+This metadata describes the local firmware build.
+Hardware validation and firmware upload are not yet confirmed.
