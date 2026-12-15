@@ -993,3 +993,23 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Never show raw biometric templates, Base64 payloads or SQL `template_data`.
 - No persistent fingerprint operations without explicit authorization.
 - Do not change root/release `default_envs = p6` without explicit release approval.
+
+## 14. P8.8 OLED bitmap assets — integration status (15 Dec 2026)
+
+- User added OLED artwork under `release/src/1.0.0/src/assets/oled/`.
+- Original assets retained: `boot_logo.h` (128x64), `icon_start.h`, `place_finger.h`, `remove_finger.h`, `icon_success.h`, `icon_warning.h`, and `icon_failed.h` (each 32x32).
+- Artwork is monochrome 1-bit Adafruit_GFX bitmap data stored in `PROGMEM`.
+- Added consolidated include `release/src/1.0.0/src/assets/oled/p8_oled_assets.h` containing the original bitmap arrays with internal linkage and unique names. This avoids duplicate `epd_bitmap_allArray_LEN` / `epd_bitmap_allArray` helper declarations emitted by the image-export tool when multiple headers are included in one translation unit.
+- Integrated the consolidated header into `release/src/1.0.0/src/data-communication/p8_main.cpp`.
+- OLED boot splash: `epd_bitmap_boot_logo`, displayed for 1.2 seconds after OLED initialization.
+- Enrollment status icon mapping at (48, 2), 32x32:
+  - `started` → `epd_bitmap_start`
+  - `prompt_first` / `prompt_second` → `epd_bitmap_place_finger`
+  - `lift_first` / `remove_second` → `epd_bitmap_remove_finger`
+  - `success` → `epd_bitmap_success`
+  - `finger_not_match` → `epd_bitmap_warn`
+  - `failed` → `epd_bitmap_failed`
+- Updated `src/assets/oled/README.md` with asset inventory, dimensions, mapping, and integration notes.
+- Relevant commits on `main`: `bd1b8f2` (consolidated assets), `3da5228` (P8.8 OLED integration), `6188154` (OLED asset documentation).
+- This change is intended to affect OLED presentation only; P8.8 USB protocol, R503 enrollment flow, database persistence, and temporary-template cleanup were not intentionally changed.
+- **Verification status:** GitHub Actions workflow runs were not found for the latest documentation commit at time of inspection. Do not claim compilation or hardware display verification. Require a fresh P8 build and user-run physical OLED verification before treating the visual integration as validated.
