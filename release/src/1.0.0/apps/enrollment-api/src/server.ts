@@ -80,6 +80,17 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
 
     const operatorName = parseOperatorName(req.body.operator.name);
     const simValidUntil = parseDateOnly(req.body.operator.sim_valid_until);
+    const operatorIdInput = req.body.operator.id;
+    if (operatorIdInput !== undefined &&
+        (typeof operatorIdInput !== "string" || !/^\d+$/.test(operatorIdInput))) {
+      res.status(400).json({ error: { code: "INVALID_OPERATOR_ID", message: "operator.id must be a numeric string." } });
+      return;
+    }
+    const fingerPosition = req.body.finger_position;
+    if (fingerPosition !== "RIGHT_THUMB" && fingerPosition !== "LEFT_THUMB") {
+      res.status(400).json({ error: { code: "INVALID_FINGER_POSITION", message: "finger_position must be RIGHT_THUMB or LEFT_THUMB." } });
+      return;
+    }
     const source = parseSource(req.body.source);
     const templateInput = req.body.template;
     const verified = decodeAndVerifyTemplate({
@@ -96,16 +107,53 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    const [operatorResult] = await connection.execute(
-      "INSERT INTO enrollment_operators (operator_name, sim_valid_until, status) VALUES (?, ?, 'active')",
-      [operatorName, simValidUntil],
+    let operatorId: string;
+    if (typeof operatorIdInput === "string") {
+      const [operatorRows] = await connection.execute(
+        "SELECT id, operator_name, sim_valid_until, status FROM enrollment_operators WHERE id = ? FOR UPDATE",
+        [operatorIdInput],
+      );
+      const existing = (operatorRows as Array<Record<string, unknown>>)[0];
+      if (!existing) {
+        await connection.rollback();
+        res.status(404).json({ error: { code: "OPERATOR_NOT_FOUND", message: "The existing operator record was not found." } });
+        return;
+      }
+      if (existing.operator_name !== operatorName ||
+          String(existing.sim_valid_until).slice(0, 10) !== simValidUntil) {
+        await connection.rollback();
+        res.status(409).json({ error: { code: "OPERATOR_METADATA_MISMATCH", message: "Operator name and SIM validity must match the first fingerprint enrollment." } });
+        return;
+      }
+      if (existing.status !== "active") {
+        await connection.rollback();
+        res.status(409).json({ error: { code: "OPERATOR_NOT_ACTIVE", message: "This operator is not active." } });
+        return;
+      }
+      operatorId = operatorIdInput;
+    } else {
+      const [operatorResult] = await connection.execute(
+        "INSERT INTO enrollment_operators (operator_name, sim_valid_until, status, enrollment_status) VALUES (?, ?, 'active', 'incomplete')",
+        [operatorName, simValidUntil],
+      );
+      operatorId = String((operatorResult as { insertId: number | bigint }).insertId);
+    }
+
+    const [duplicateRows] = await connection.execute(
+      "SELECT id FROM biometric_templates WHERE operator_id = ? AND finger_position = ? LIMIT 1",
+      [operatorId, fingerPosition],
     );
-    const operatorId = String((operatorResult as { insertId: number | bigint }).insertId);
+    if ((duplicateRows as Array<Record<string, unknown>>).length > 0) {
+      await connection.rollback();
+      res.status(409).json({ error: { code: "FINGER_ALREADY_ENROLLED", message: "This finger position is already registered for the operator." } });
+      return;
+    }
 
     const [templateResult] = await connection.execute(
-      "INSERT INTO biometric_templates (operator_id, sensor_model, template_format, template_length, template_data, sha256, crc32, source_device_id, source_slot) VALUES (?, 'GROW-R503', ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO biometric_templates (operator_id, finger_position, sensor_model, template_format, template_length, template_data, sha256, crc32, source_device_id, source_slot) VALUES (?, ?, 'GROW-R503', ?, ?, ?, ?, ?, ?, ?)",
       [
         operatorId,
+        fingerPosition,
         R503_TEMPLATE_FORMAT,
         R503_TEMPLATE_LENGTH,
         templateBytes,
@@ -117,7 +165,23 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
     );
     const templateId = String((templateResult as { insertId: number | bigint }).insertId);
 
+    const [countRows] = await connection.execute(
+      "SELECT COUNT(*) AS fingerprint_count FROM biometric_templates WHERE operator_id = ?",
+      [operatorId],
+    );
+    const fingerprintCount = Number((countRows as Array<{ fingerprint_count: number | string }>)[0]?.fingerprint_count ?? 0);
+    const enrollmentStatus = fingerprintCount >= 2 ? "complete" : "incomplete";
+    if (enrollmentStatus === "complete") {
+      await connection.execute(
+        "UPDATE enrollment_operators SET enrollment_status = 'complete' WHERE id = ?",
+        [operatorId],
+      );
+    }
+
     const auditDetails = JSON.stringify({
+      finger_position: fingerPosition,
+      fingerprint_count: fingerprintCount,
+      enrollment_status: enrollmentStatus,
       template_format: R503_TEMPLATE_FORMAT,
       template_length: R503_TEMPLATE_LENGTH,
       crc32: verified.crc32,
@@ -133,9 +197,17 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
     res.status(201).json({
       data: {
         request_id: requestId,
-        operator: { id: operatorId, name: operatorName, sim_valid_until: simValidUntil, status: "active" },
+        operator: {
+          id: operatorId,
+          name: operatorName,
+          sim_valid_until: simValidUntil,
+          status: "active",
+          enrollment_status: enrollmentStatus,
+          fingerprint_count: fingerprintCount,
+        },
         template: {
           id: templateId,
+          finger_position: fingerPosition,
           sensor_model: "GROW-R503",
           format: R503_TEMPLATE_FORMAT,
           length: R503_TEMPLATE_LENGTH,
@@ -169,7 +241,7 @@ app.get("/api/v1/enrollments", async (_req, res, next) => {
   try {
     const [rows] = await pool.execute(
       `SELECT o.id AS operator_id, o.operator_name, o.sim_valid_until, o.status,
-              o.created_at, COUNT(t.id) AS template_count,
+              o.enrollment_status, o.created_at, COUNT(t.id) AS template_count,
               MAX(t.created_at) AS latest_template_at
          FROM enrollment_operators o
          LEFT JOIN biometric_templates t ON t.operator_id = o.id
@@ -191,7 +263,7 @@ app.get("/api/v1/enrollments/:id", async (req, res, next) => {
       return;
     }
     const [operators] = await pool.execute(
-      "SELECT id AS operator_id, operator_name, sim_valid_until, status, created_at, updated_at FROM enrollment_operators WHERE id = ?",
+      "SELECT id AS operator_id, operator_name, sim_valid_until, status, enrollment_status, created_at, updated_at FROM enrollment_operators WHERE id = ?",
       [id],
     );
     const operatorRows = operators as Array<Record<string, unknown>>;
@@ -200,7 +272,7 @@ app.get("/api/v1/enrollments/:id", async (req, res, next) => {
       return;
     }
     const [templates] = await pool.execute(
-      "SELECT id AS template_id, sensor_model, template_format, template_length, HEX(sha256) AS sha256, crc32, source_device_id, source_slot, created_at FROM biometric_templates WHERE operator_id = ? ORDER BY created_at DESC",
+      "SELECT id AS template_id, finger_position, sensor_model, template_format, template_length, HEX(sha256) AS sha256, crc32, source_device_id, source_slot, created_at FROM biometric_templates WHERE operator_id = ? ORDER BY FIELD(finger_position, 'RIGHT_THUMB', 'LEFT_THUMB')",
       [id],
     );
     res.json({ data: { operator: operatorRows[0], templates } });
@@ -217,11 +289,12 @@ app.get("/api/v1/enrollments/:id/template", async (req, res, next) => {
       return;
     }
     const [rows] = await pool.execute(
-      "SELECT id, template_data, template_length, template_format, HEX(sha256) AS sha256, crc32 FROM biometric_templates WHERE operator_id = ? ORDER BY created_at DESC LIMIT 1",
-      [id],
+      "SELECT id, finger_position, template_data, template_length, template_format, HEX(sha256) AS sha256, crc32 FROM biometric_templates WHERE operator_id = ? AND (? IS NULL OR finger_position = ?) ORDER BY FIELD(finger_position, 'RIGHT_THUMB', 'LEFT_THUMB') LIMIT 1",
+      [id, typeof req.query.finger_position === "string" ? req.query.finger_position : null, typeof req.query.finger_position === "string" ? req.query.finger_position : null],
     );
     const templateRows = rows as Array<{
       id: number;
+      finger_position: "RIGHT_THUMB" | "LEFT_THUMB";
       template_data: Buffer;
       template_length: number;
       template_format: string;
@@ -236,6 +309,7 @@ app.get("/api/v1/enrollments/:id/template", async (req, res, next) => {
     res.json({
       data: {
         template_id: String(row.id),
+        finger_position: row.finger_position,
         encoding: "base64",
         length: row.template_length,
         format: row.template_format,
