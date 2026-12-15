@@ -19,8 +19,8 @@ Both thumbs have equal authentication authority. RIGHT_THUMB is the required enr
 - Root development environments P0–P8 remain in place; root `default_envs = p6`.
 - Obsolete root `apps/` has been removed. Release applications remain under `release/src/1.0.0/apps/`.
 - Sixteen runtime emoji headers are retained; unused source/legacy emoji headers were removed.
-- Current main HEAD: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
-- Latest workflow run [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed all three jobs for that exact HEAD: ESP32-C3 P8 PlatformIO build, React production build, Node API typecheck/build.
+- P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+- Latest completed workflow [#64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344) passed all three jobs after a documentation-only update in the versioned release workspace. Run #63 also passed all three jobs for the P8.8 source baseline commit.
 - CI artifact is stored in GitHub Actions; no firmware binary is committed to `release/build/1.0.0/` and no firmware upload is implied by CI.
 
 ## Hardware baseline
