@@ -54,7 +54,7 @@ bool persistTemporarySlot(uint16_t slot) {
 bool clearPersistedTemporarySlot() {
   Preferences preferences;
   if (!preferences.begin("atom-enroll", false)) return false;
-  const bool removed = preferences.remove("temp_slot");
+  const bool removed = !preferences.isKey("temp_slot") || preferences.remove("temp_slot");
   preferences.end();
   if (!removed) return false;
   temporaryTemplateSlot = 0;
