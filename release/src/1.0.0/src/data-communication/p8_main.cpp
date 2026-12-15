@@ -398,6 +398,10 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
 void processReceivedLine(const String &line) {
   if (line.length() == 0) return;
   noteDashboardActivity();
+  if (successScreenActive && requestCommandIs(line, "ENROLL_PREPARE")) {
+    emitError("SUCCESS_SCREEN_ACTIVE", line);
+    return;
+  }
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
 
   // A USB connection alone is not an authorized protocol session. Before

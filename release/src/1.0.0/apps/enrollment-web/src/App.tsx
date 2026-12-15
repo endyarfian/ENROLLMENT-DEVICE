@@ -24,6 +24,7 @@ export default function App() {
   const [verified, setVerified] = useState<Omit<VerifiedTemplate, "bytes"> | null>(null);
   const [savedEnrollment, setSavedEnrollment] = useState<CreateEnrollmentResult | null>(null);
   const [enrollmentStarted, setEnrollmentStarted] = useState(false);
+  const [successCooldown, setSuccessCooldown] = useState(false);
   const [preparedSlot, setPreparedSlot] = useState<number | null>(null);
   const [captureComplete, setCaptureComplete] = useState(false);
   const [temporaryRecoveryPending, setTemporaryRecoveryPending] = useState(false);
@@ -302,9 +303,11 @@ export default function App() {
     setPreparedSlot(null);
     setSavedEnrollment(null);
     appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
+    setSuccessCooldown(true);
     setNotice("Enrollment success.");
     setNoticeKind("success");
     window.setTimeout(() => {
+      setSuccessCooldown(false);
       setNotice((current) => current === "Enrollment success."
         ? "Device ready for next enrollment."
         : current);
@@ -447,7 +450,7 @@ export default function App() {
     void clientRef.current?.disconnect();
   }, []);
 
-  const canStartEnrollment = connected && sessionReady && !busy && !enrollmentStarted;
+  const canStartEnrollment = connected && sessionReady && !busy && !enrollmentStarted && !successCooldown;
   const canCapture = connected && sessionReady && enrollmentStarted && !busy &&
     Boolean(operatorName.trim()) && Boolean(simValidUntil) && !captureComplete;
   const canSaveEnrollment = Boolean((templateRef.current && verified) || savedEnrollment) && !busy;
