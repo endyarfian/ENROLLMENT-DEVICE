@@ -83,6 +83,82 @@ bool responseIsSuccessful(const String &line) {
   return response["type"] == "response" && response["status"] == "ok";
 }
 
+
+void drawEnrollmentScreen(const char *state) {
+  if (!deviceStatus.oledReady) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(1);
+  // Reserved 32x32 artwork area. Replace this outlined placeholder with
+  // the user's 32x32 star/fingerprint/success bitmap in a later asset pass.
+  oled.drawRect(48, 2, 32, 32, SSD1306_WHITE);
+  const char *line1 = "";
+  const char *line2 = "";
+  if (strcmp(state, "started") == 0) line1 = "ENROLLMENT STARTED";
+  else if (strcmp(state, "prompt_first") == 0) {
+    line1 = "PLACE YOUR RIGHT";
+    line2 = "THUMB";
+  } else if (strcmp(state, "lift_first") == 0) {
+    line1 = "REMOVE YOUR RIGHT";
+    line2 = "THUMB";
+  } else if (strcmp(state, "prompt_second") == 0) {
+    line1 = "PLACE SAME FINGER";
+  } else if (strcmp(state, "success") == 0) {
+    line1 = "ENROLLMENT SUCCESS";
+  } else {
+    line1 = "A.T.O.M. READY";
+  }
+  int16_t x1 = 0, y1 = 0;
+  uint16_t w1 = 0, h1 = 0;
+  oled.getTextBounds(line1, 0, 0, &x1, &y1, &w1, &h1);
+  oled.setCursor((128 - static_cast<int16_t>(w1)) / 2, line2[0] ? 40 : 44);
+  oled.print(line1);
+  if (line2[0]) {
+    uint16_t w2 = 0, h2 = 0;
+    oled.getTextBounds(line2, 0, 0, &x1, &y1, &w2, &h2);
+    oled.setCursor((128 - static_cast<int16_t>(w2)) / 2, 54);
+    oled.print(line2);
+  }
+  oled.display();
+}
+
+bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
+  JsonDocument request;
+  if (deserializeJson(request, line) != DeserializationError::Ok ||
+      request["type"] != "command" || request["command"] != "ENROLL_UI_STATE")
+    return false;
+  const char *id = request["id"].is<const char *>() ? request["id"].as<const char *>() : nullptr;
+  const char *state = request["data"]["state"].is<const char *>()
+                          ? request["data"]["state"].as<const char *>() : nullptr;
+  if (!id || !state || strlen(id) == 0 || strlen(id) > AtomicProtocol::MAX_COMMAND_ID_LENGTH) {
+    emitError("INVALID_DATA", line);
+    return true;
+  }
+  if (!session.isActive()) {
+    emitError("SESSION_NOT_READY", line);
+    return true;
+  }
+  const bool valid = strcmp(state, "started") == 0 ||
+                     strcmp(state, "prompt_first") == 0 ||
+                     strcmp(state, "lift_first") == 0 ||
+                     strcmp(state, "prompt_second") == 0 ||
+                     strcmp(state, "success") == 0;
+  if (!valid) {
+    emitError("INVALID_ENROLLMENT_UI_STATE", line);
+    return true;
+  }
+  drawEnrollmentScreen(state);
+  JsonDocument response;
+  response["type"] = "response";
+  response["protocol"] = AtomicProtocol::PROTOCOL_VERSION;
+  response["id"] = id;
+  response["status"] = "ok";
+  response["data"]["state"] = state;
+  responseLine = "";
+  serializeJson(response, responseLine);
+  return true;
+}
+
 void processReceivedLine(const String &line) {
   if (line.length() == 0) return;
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
@@ -107,6 +183,11 @@ void processReceivedLine(const String &line) {
       events.resetSessionEvents();
       events.serviceHandshakeEvents(deviceStatus);
     }
+    return;
+  }
+
+  if (handleEnrollmentUiCommand(line, responseLine)) {
+    if (responseLine.length() > 0) Serial.println(responseLine);
     return;
   }
 
@@ -141,6 +222,11 @@ void processReceivedLine(const String &line) {
     AtomicProtocol::handleLine(line, response, deviceStatus);
   }
 
+  if (requestCommandIs(line, "ENROLL_PREPARE") && responseIsSuccessful(response)) {
+    AtomicProtocol::setR503EnrollmentMode(finger, true);
+    drawEnrollmentScreen("started");
+  }
+
   if (requestCommandIs(line, "ENROLL_COMMIT") && responseIsSuccessful(response)) {
     // Keep the prepared slot reservation alive until the database confirms
     // persistence and ENROLL_DELETE_TEMPORARY verifies sensor-side cleanup.
@@ -148,6 +234,7 @@ void processReceivedLine(const String &line) {
   }
   if (requestCommandIs(line, "ENROLL_DELETE_TEMPORARY") && responseIsSuccessful(response)) {
     AtomicProtocol::resetFingerprintCapture();
+    AtomicProtocol::showR503LedResult(finger, true, false, millis());
   }
 
   if ((requestCommandIs(line, "ENROLL_CANCEL") ||
@@ -157,11 +244,7 @@ void processReceivedLine(const String &line) {
   }
 
   const bool ledFeedbackCommand =
-      requestCommandIs(line, "ENROLL_PREPARE") ||
-      requestCommandIs(line, "ENROLL_CANCEL") ||
-      requestCommandIs(line, "ENROLL_CAPTURE_FIRST") ||
-      requestCommandIs(line, "ENROLL_CAPTURE_SECOND") ||
-      requestCommandIs(line, "ENROLL_COMMIT");
+      requestCommandIs(line, "ENROLL_CANCEL");
   if (ledFeedbackCommand) {
     AtomicProtocol::showR503LedResult(
         finger, responseIsSuccessful(response),
