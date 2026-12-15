@@ -235,6 +235,31 @@ bool isTemporaryTemplateCleanupPending() {
   return temporaryTemplateCommitted;
 }
 
+bool handleTemporaryTemplateState(const String &line, String &responseLine,
+                                  bool protocolSessionActive) {
+  JsonDocument request;
+  if (deserializeJson(request, line) != DeserializationError::Ok ||
+      !request.is<JsonObject>() || request["type"] != "command" ||
+      request["protocol"] != PROTOCOL_VERSION ||
+      request["command"] != "GET_TEMPORARY_STATE") return false;
+  const char *id = request["id"].is<const char *>() ? request["id"].as<const char *>() : nullptr;
+  if (id == nullptr || strlen(id) == 0 ||
+      strlen(id) > MAX_COMMAND_ID_LENGTH ||
+      !request["data"].is<JsonObject>() || request["data"].size() != 0) {
+    makeError(id, "INVALID_DATA", responseLine);
+    return true;
+  }
+  if (!protocolSessionActive) {
+    makeError(id, "SESSION_NOT_READY", responseLine);
+    return true;
+  }
+  JsonDocument data;
+  data["pending"] = temporaryTemplateCommitted;
+  data["slot"] = temporaryTemplateCommitted ? temporaryTemplateSlot : 0;
+  makeResponse(id, "ok", data, responseLine);
+  return true;
+}
+
 bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
                                      Adafruit_Fingerprint &finger,
                                      const DeviceStatus &status,
