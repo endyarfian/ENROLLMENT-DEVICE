@@ -113,3 +113,10 @@ No firmware has been uploaded to hardware. No persistent fingerprint sensor oper
 | 2026-12-15 | Two-Finger Batch Enrollment | Changed the guided flow to one Start, sequential right/left capture, one batch API save/SQL transaction, and post-commit cleanup of both temporary R503 slots. Firmware tracks two NVS temporary-slot markers; batch retries use a stable request UUID. | Source committed; fresh CI, XAMPP transaction test and physical R503 regression pending |
 
 | 2026-12-15 | P8.8 CI component verification | PlatformIO ESP32-C3 P8 build passed for the two-slot firmware source in run [49521754692](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49521754692). React production build and API typecheck/build passed for the current dashboard/API source in run [49522572082](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49522572082). | Automated component builds PASS; XAMPP batch transaction and physical R503 regression pending |
+
+### P8.8 full CI verification — PASS
+- Source commit tested: `6771c0d9d4df0494e62ebb381d1d27c40773dc99`.
+- Workflow run [49522572082](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49522572082) completed successfully.
+- All jobs passed: ESP32-C3 P8 PlatformIO build, React dashboard production build, and Node.js API typecheck + production build.
+- The workflow artifact is available in GitHub Actions. No binary was copied into this directory or uploaded to the physical ESP32-C3.
+- XAMPP batch transaction, R503 two-slot enrollment, cleanup recovery and negative hardware/database tests remain pending user verification.
