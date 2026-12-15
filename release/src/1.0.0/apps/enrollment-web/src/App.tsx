@@ -203,31 +203,28 @@ export default function App() {
   };
 
   const handleFingerprintMismatch = async (client: EnrollmentSerialClient) => {
-    appendLog("FINGERPRINT MISMATCH · R503 reported that the two captures do not match");
-    setNotice("Fingerprint " + fingerPosition.replace("_", " ").toLowerCase() + " tidak cocok. Silakan ulangi jari yang sama.");
+    appendLog("FINGERPRINT MISMATCH · " + fingerPosition);
+    setNotice("Fingerprint " + fingerPosition.replace("_", " ").toLowerCase() + " tidak cocok. Ulangi jari yang sama.");
     setNoticeKind("error");
-
-    // The protocol client rejects every response whose status is "error".
-    // Wait for the firmware's 3-second OLED/LED failure sequence to finish.
     await new Promise((resolve) => window.setTimeout(resolve, 3200));
-
-    // The firmware has already reset the volatile preparation state because
-    // createModel() failed before any temporary template was stored.
     try {
       await refreshDevice(client);
+      const prepare = await client.sendCommand<{ prepared: boolean; slot: number; persistent: boolean }>("ENROLL_PREPARE");
+      if (!prepare.data.prepared || prepare.data.persistent !== false || prepare.data.slot < 3) {
+        throw new Error("Tidak dapat menyiapkan slot temporary untuk pengulangan.");
+      }
+      setPreparedSlot(prepare.data.slot);
+      setEnrollmentStarted(true);
+      setCaptureComplete(false);
+      setNotice("Tahap " + fingerPosition.replace("_", " ").toLowerCase() + " siap diulang. Hasil jari sebelumnya tetap dipertahankan.");
+      setNoticeKind("info");
     } catch (error) {
-      appendLog("POST-MISMATCH STATUS REFRESH WARNING · " +
-        (error instanceof Error ? error.message : "unknown"));
+      setPreparedSlot(null);
+      setCaptureComplete(false);
+      setNotice(error instanceof Error ? error.message : "Gagal menyiapkan ulang tahap fingerprint.");
+      setNoticeKind("error");
     }
-
-    clearTemplate();
-    setEnrollmentStarted(false);
-    setPreparedSlot(null);
-    setCaptureComplete(false);
-    setTemporaryRecoveryPending(false);
-    setNotice("Fingerprint tidak cocok. Tahap " + fingerPosition.replace("_", " ").toLowerCase() + " direset. Silakan mulai ulang tahap ini.");
-    setNoticeKind("error");
-    appendLog("ENROLLMENT AUTO-CANCELLED · dashboard and device preparation state reset");
+    appendLog("CURRENT FINGER RESET · previously captured finger buffers preserved");
   };
 
   const runGuidedCapture = async () => {
@@ -239,7 +236,6 @@ export default function App() {
       return;
     }
 
-    clearTemplate();
     setBusy(true);
     const thumbLabel = fingerPosition === "RIGHT_THUMB" ? "right" : "left";
     setNotice("Place your " + thumbLabel + " thumb on the sensor.");
@@ -249,7 +245,7 @@ export default function App() {
       if (firstPrompt.status !== "ok") throw new Error("Could not show first fingerprint prompt.");
       await waitForFingerState(client, true);
       const firstCapture = await client.sendCommand("ENROLL_CAPTURE_FIRST");
-      if (firstCapture.status !== "ok") throw new Error("First fingerprint capture failed: " + String((firstCapture.data as Record<string, unknown>).code ?? "sensor error"));
+      if (firstCapture.status !== "ok") throw new Error("First fingerprint capture failed.");
       setNotice("Lift your " + thumbLabel + " thumb from the sensor.");
       const liftPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "lift_first", finger_position: fingerPosition });
       if (liftPrompt.status !== "ok") throw new Error("Could not show finger-removal prompt.");
@@ -260,31 +256,48 @@ export default function App() {
       if (secondPrompt.status !== "ok") throw new Error("Could not show second fingerprint prompt.");
       await waitForFingerState(client, true);
       const secondCapture = await client.sendCommand("ENROLL_CAPTURE_SECOND");
-      if (secondCapture.status !== "ok") throw new Error("Second fingerprint capture failed: " + String((secondCapture.data as Record<string, unknown>).code ?? "sensor error"));
+      if (secondCapture.status !== "ok") throw new Error("Second fingerprint capture failed.");
       setNotice("Remove your finger from the sensor.");
       const removeSecondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "remove_second", finger_position: fingerPosition });
       if (removeSecondPrompt.status !== "ok") throw new Error("Could not show second finger-removal prompt.");
       await waitForFingerState(client, false);
 
-      const commit = await client.sendCommand<{ stored?: boolean; slot?: number; temporary?: boolean; code?: string; sensor_code?: number }>("ENROLL_COMMIT");
+      const commit = await client.sendCommand<{ stored?: boolean; slot?: number; temporary?: boolean }>("ENROLL_COMMIT");
       if (!commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
         throw new Error("Temporary fingerprint template was not committed safely.");
       }
       setCaptureComplete(true);
+      setTemporarySlots((current) => current.includes(preparedSlot) ? current : [...current, preparedSlot]);
       setTemporaryRecoveryPending(true);
 
       setNotice("Fingerprint matched. Verifying template transfer...");
       const result = await exportStoredTemplate(client, preparedSlot);
-      templateRef.current = result;
-      setVerified({
-        metadata: result.metadata,
-        crc32Hex: result.crc32Hex,
-        sha256Hex: result.sha256Hex
-      });
-      setCaptureComplete(true);
-      setNotice("Fingerprint captured and matched. Save to database to complete enrollment.");
-      setNoticeKind("success");
-      appendLog("CAPTURE + MATCH PASS · temporary slot " + preparedSlot + " · CRC32 " + result.crc32Hex);
+      templateRef.current = { ...templateRef.current, [fingerPosition]: result };
+      setVerified((current) => ({
+        ...current,
+        [fingerPosition]: {
+          metadata: result.metadata,
+          crc32Hex: result.crc32Hex,
+          sha256Hex: result.sha256Hex
+        }
+      }));
+      appendLog("CAPTURE + MATCH + EXPORT PASS · " + fingerPosition + " · temporary slot " + preparedSlot + " · CRC32 " + result.crc32Hex);
+
+      if (fingerPosition === "RIGHT_THUMB") {
+        const next = await client.sendCommand<{ prepared: boolean; slot: number; persistent: boolean }>("ENROLL_PREPARE");
+        if (!next.data.prepared || next.data.persistent !== false || next.data.slot < 3 || next.data.slot === preparedSlot) {
+          throw new Error("Jempol kanan sudah siap, tetapi slot temporary jempol kiri tidak dapat disiapkan.");
+        }
+        setFingerPosition("LEFT_THUMB");
+        setPreparedSlot(next.data.slot);
+        setCaptureComplete(false);
+        setNotice("Jempol kanan berhasil direkam dan diverifikasi. Sekarang rekam jempol kiri.");
+        setNoticeKind("success");
+      } else {
+        setCaptureComplete(true);
+        setNotice("Kedua jempol berhasil direkam dan diverifikasi. Tekan Save Enrollment untuk menyimpan keduanya sekaligus.");
+        setNoticeKind("success");
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Fingerprint capture failed.";
       if (message.includes("FINGERPRINTS_DO_NOT_MATCH")) {
@@ -294,6 +307,10 @@ export default function App() {
       setNotice(message);
       setNoticeKind("error");
       appendLog("GUIDED CAPTURE FAILED · " + message);
+      if (fingerPosition === "RIGHT_THUMB" && templateRef.current.RIGHT_THUMB) {
+        setCaptureComplete(false);
+        setPreparedSlot(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -301,127 +318,139 @@ export default function App() {
 
   const recoverTemporaryTemplate = async () => {
     const client = clientRef.current;
-    if (!client || !preparedSlot || busy || verified || savedEnrollment) return;
+    if (!client || busy || savedEnrollment) return;
+    const slotsToRecover = [...temporarySlots].sort((a, b) => a - b);
+    if (slotsToRecover.length === 0) return;
     setBusy(true);
-    setNotice("Recovering the temporary sensor template...");
+    setNotice("Memulihkan kedua temporary template dari R503...");
     setNoticeKind("info");
     try {
-      const result = await exportStoredTemplate(client, preparedSlot);
-      templateRef.current = result;
-      setVerified({
-        metadata: result.metadata,
-        crc32Hex: result.crc32Hex,
-        sha256Hex: result.sha256Hex
-      });
-      setCaptureComplete(true);
+      const positions = ["RIGHT_THUMB", "LEFT_THUMB"] as const;
+      for (let index = 0; index < slotsToRecover.length; index += 1) {
+        const slot = slotsToRecover[index]!;
+        const position = positions[index];
+        if (!position) throw new Error("Terdapat lebih dari dua temporary template; hentikan proses dan lakukan pemeriksaan.");
+        const result = await exportStoredTemplate(client, slot);
+        templateRef.current = { ...templateRef.current, [position]: result };
+        setVerified((current) => ({
+          ...current,
+          [position]: { metadata: result.metadata, crc32Hex: result.crc32Hex, sha256Hex: result.sha256Hex }
+        }));
+      }
       setTemporaryRecoveryPending(true);
-      setNotice("Temporary template recovered and integrity verified. Save to database to finish.");
+      if (slotsToRecover.length === 1) {
+        setFingerPosition("LEFT_THUMB");
+        if (!preparedSlot) {
+          const next = await client.sendCommand<{ prepared: boolean; slot: number; persistent: boolean }>("ENROLL_PREPARE");
+          if (!next.data.prepared || next.data.persistent !== false || next.data.slot < 3) {
+            throw new Error("Template kanan berhasil dipulihkan, tetapi slot jempol kiri belum dapat disiapkan.");
+          }
+          setPreparedSlot(next.data.slot);
+        }
+        setCaptureComplete(false);
+        setNotice("Template jempol kanan berhasil dipulihkan. Lanjutkan perekaman jempol kiri.");
+      } else {
+        setFingerPosition("LEFT_THUMB");
+        setCaptureComplete(true);
+        setNotice("Kedua temporary template berhasil dipulihkan dan diverifikasi. Siap disimpan sekaligus.");
+      }
       setNoticeKind("success");
-      appendLog("TEMPORARY TEMPLATE RECOVERY PASS · slot " + preparedSlot);
+      appendLog("BATCH TEMPLATE RECOVERY PASS · " + slotsToRecover.length + " temporary slot(s)");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not recover temporary template.");
+      setNotice(error instanceof Error ? error.message : "Could not recover temporary templates.");
       setNoticeKind("error");
-      appendLog("TEMPORARY TEMPLATE RECOVERY FAILED · " + (error instanceof Error ? error.message : "unknown"));
+      appendLog("BATCH TEMPLATE RECOVERY FAILED · " + (error instanceof Error ? error.message : "unknown"));
     } finally {
       setBusy(false);
     }
   };
 
-  const cleanupTemporaryTemplate = async (slot: number) => {
+  const cleanupTemporaryTemplates = async () => {
     const client = clientRef.current;
     if (!client) throw new Error("USB device is disconnected; reconnect before sensor cleanup.");
-    const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
-      "ENROLL_DELETE_TEMPORARY", { slot }, 10000
-    );
-    if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
-      throw new Error("Database saved, but temporary sensor-template deletion was not verified.");
+    const slotsToClean = [...new Set([
+      ...temporarySlots,
+      ...Object.values(templateRef.current).map((template) => template?.metadata.slot ?? 0)
+    ])].filter((slot) => slot >= 3);
+    for (const slot of slotsToClean) {
+      const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
+        "ENROLL_DELETE_TEMPORARY", { slot }, 10000
+      );
+      if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
+        throw new Error("Database saved, tetapi cleanup temporary slot " + slot + " belum terverifikasi.");
+      }
+      setTemporarySlots((current) => current.filter((item) => item !== slot));
+      appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
     }
 
-    const isFinalFinger = fingerPosition === "LEFT_THUMB";
-    const screenState = isFinalFinger ? "success" : "ready";
-    const successScreen = await client.sendCommand("ENROLL_UI_STATE", { state: screenState });
-    if (successScreen.status !== "ok") {
-      appendLog((isFinalFinger ? "OLED SUCCESS" : "OLED READY") + " SCREEN WARNING · sensor cleanup is verified");
-    }
-
-    if (templateRef.current) templateRef.current.bytes.fill(0);
-    templateRef.current = null;
-    setVerified(null);
-    setCaptureComplete(false);
+    const successScreen = await client.sendCommand("ENROLL_UI_STATE", { state: "success" });
+    if (successScreen.status !== "ok") appendLog("OLED SUCCESS SCREEN WARNING · sensor cleanup is verified");
+    clearTemplate(true);
+    setTemporarySlots([]);
+    setVerified({});
     setTemporaryRecoveryPending(false);
     setEnrollmentStarted(false);
     setPreparedSlot(null);
+    setCaptureComplete(false);
     setSavedEnrollment(null);
-    appendLog("SENSOR CLEANUP PASS · " + fingerPosition + " · temporary slot " + slot + " verified empty");
-
-    if (!isFinalFinger) {
-      setFingerPosition("LEFT_THUMB");
+    setOperatorId(null);
+    setOperatorName("");
+    setSimValidUntil("");
+    setFingerPosition("RIGHT_THUMB");
+    requestIdRef.current = null;
+    setSuccessCooldown(true);
+    setNotice("Enrollment completed. Kedua jempol berhasil disimpan dan temporary sensor slots telah dibersihkan.");
+    setNoticeKind("success");
+    window.setTimeout(() => {
       setSuccessCooldown(false);
-      setNotice("Jempol kanan berhasil disimpan. Tekan Start Enrollment untuk merekam jempol kiri.");
-      setNoticeKind("success");
-    } else {
-      setOperatorId(null);
-      setOperatorName("");
-      setSimValidUntil("");
-      setFingerPosition("RIGHT_THUMB");
-      setSuccessCooldown(true);
-      setNotice("Enrollment completed. Kedua jempol berhasil didaftarkan.");
-      setNoticeKind("success");
-      window.setTimeout(() => {
-        setSuccessCooldown(false);
-        setNotice((current) => current === "Enrollment completed. Kedua jempol berhasil didaftarkan."
-          ? "Device ready for next operator."
-          : current);
-      }, 5000);
-    }
-
+      setNotice((current) => current.startsWith("Enrollment completed.")
+        ? "Device ready for next operator."
+        : current);
+    }, 5000);
     try {
       await refreshDevice(client);
     } catch (error) {
       appendLog("POST-CLEANUP STATUS REFRESH WARNING · " + (error instanceof Error ? error.message : "unknown"));
     }
   };
+
   const cancelEnrollment = async () => {
     const client = clientRef.current;
     if (!client || !sessionReady || busy || !enrollmentStarted || savedEnrollment) return;
     const confirmed = window.confirm(
-      "Cancel enrollment? Temporary fingerprint data in the R503 will be deleted and verified empty. If a database save already completed in another browser session, its database record will remain."
+      "Batalkan enrollment? Semua temporary template yang sudah direkam akan dihapus dari R503 dan diverifikasi kosong. Tidak ada data yang disimpan ke database."
     );
     if (!confirmed) return;
 
     setBusy(true);
-    setNotice("Cancelling enrollment and cleaning temporary sensor data...");
+    setNotice("Membatalkan enrollment dan membersihkan temporary templates...");
     setNoticeKind("info");
     try {
-      if (temporaryRecoveryPending && preparedSlot !== null) {
+      await client.sendCommand("ENROLL_CANCEL");
+      const slotsToClean = [...new Set(temporarySlots)];
+      for (const slot of slotsToClean) {
         const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
-          "ENROLL_DELETE_TEMPORARY", { slot: preparedSlot }, 10000
+          "ENROLL_DELETE_TEMPORARY", { slot }, 10000
         );
-        if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== preparedSlot) {
-          throw new Error("Cancel incomplete: temporary sensor slot could not be verified empty.");
+        if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
+          throw new Error("Cancel incomplete: temporary slot " + slot + " could not be verified empty.");
         }
-        appendLog("CANCEL CLEANUP PASS · temporary slot " + preparedSlot + " verified empty");
-      } else {
-        await client.sendCommand("ENROLL_CANCEL");
       }
-
-      const readyScreen = await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
-      if (readyScreen.status !== "ok") appendLog("OLED READY SCREEN WARNING · cancellation completed");
+      await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
       clearTemplate();
+      setTemporarySlots([]);
+      setTemporaryRecoveryPending(false);
       setEnrollmentStarted(false);
       setPreparedSlot(null);
       setCaptureComplete(false);
-      setTemporaryRecoveryPending(false);
-      if (!operatorId) {
-        setOperatorName("");
-        setSimValidUntil("");
-        setFingerPosition("RIGHT_THUMB");
-      }
-      setNotice(operatorId
-        ? "Tahap jempol kiri dibatalkan. Data jempol kanan tetap tersimpan; enrollment dapat dilanjutkan."
-        : "Enrollment cancelled. Temporary sensor data is cleared.");
+      setOperatorName("");
+      setSimValidUntil("");
+      setOperatorId(null);
+      setFingerPosition("RIGHT_THUMB");
+      requestIdRef.current = null;
+      setNotice("Enrollment dibatalkan. Semua temporary template telah dibersihkan.");
       setNoticeKind("success");
-      appendLog("ENROLLMENT CANCELLED");
+      appendLog("BATCH ENROLLMENT CANCELLED · all temporary slots verified empty");
       await refreshDevice(client);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Enrollment cancellation failed.");
@@ -434,19 +463,12 @@ export default function App() {
 
   const saveEnrollment = async () => {
     if (busy) return;
-    // If SQL already confirmed persistence, never POST the same enrollment again.
     if (savedEnrollment) {
-      const cleanupSlot = preparedSlot ?? templateRef.current?.metadata.slot;
-      if (!cleanupSlot) {
-        setNotice("Database saved, but the temporary slot reference is unavailable. Do not start another enrollment until this is reconciled.");
-        setNoticeKind("error");
-        return;
-      }
       setBusy(true);
-      setNotice("Database already confirmed. Verifying sensor cleanup...");
+      setNotice("Database sudah mengonfirmasi kedua template. Melanjutkan verifikasi cleanup sensor...");
       setNoticeKind("info");
       try {
-        await cleanupTemporaryTemplate(cleanupSlot);
+        await cleanupTemporaryTemplates();
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "Sensor cleanup is still pending.");
         setNoticeKind("error");
@@ -457,9 +479,13 @@ export default function App() {
       return;
     }
 
-    const template = templateRef.current;
-    if (!template || !verified) return;
-    const slot = template.metadata.slot;
+    const right = templateRef.current.RIGHT_THUMB;
+    const left = templateRef.current.LEFT_THUMB;
+    if (!right || !left || !verified.RIGHT_THUMB || !verified.LEFT_THUMB) {
+      setNotice("Kedua jempol harus selesai direkam dan lolos verifikasi sebelum Save Enrollment.");
+      setNoticeKind("error");
+      return;
+    }
     if (!operatorName.trim() || !simValidUntil) {
       setNotice("Isi nama operator dan tanggal berlaku SIM sebelum menyimpan.");
       setNoticeKind("error");
@@ -467,39 +493,55 @@ export default function App() {
     }
 
     setBusy(true);
-    setNotice("Verifying and saving template to database...");
+    setNotice("Menyimpan RIGHT_THUMB dan LEFT_THUMB dalam satu transaksi database...");
     setNoticeKind("info");
-    let templateBase64: string | null = null;
     let databaseConfirmed = false;
     try {
-      templateBase64 = encodeTemplateBase64(template.bytes);
-      const result = await createEnrollment({
-        operator: { ...(operatorId ? { id: operatorId } : {}), name: operatorName.trim(), sim_valid_until: simValidUntil },
-        finger_position: fingerPosition,
-        source: { device_id: device?.device_id ?? null, slot },
-        template: {
-          encoding: "base64",
-          format: template.metadata.template_format,
-          length: template.bytes.length,
-          crc32: template.crc32Hex,
-          sha256: template.sha256Hex,
-          data: templateBase64
-        }
+      const requestId = requestIdRef.current ?? crypto.randomUUID();
+      requestIdRef.current = requestId;
+      const result = await createBatchEnrollment({
+        request_id: requestId,
+        operator: { name: operatorName.trim(), sim_valid_until: simValidUntil },
+        templates: [
+          {
+            finger_position: "RIGHT_THUMB",
+            source: { device_id: device?.device_id ?? null, slot: right.metadata.slot },
+            template: {
+              encoding: "base64",
+              format: right.metadata.template_format,
+              length: right.bytes.length,
+              crc32: right.crc32Hex,
+              sha256: right.sha256Hex,
+              data: encodeTemplateBase64(right.bytes)
+            }
+          },
+          {
+            finger_position: "LEFT_THUMB",
+            source: { device_id: device?.device_id ?? null, slot: left.metadata.slot },
+            template: {
+              encoding: "base64",
+              format: left.metadata.template_format,
+              length: left.bytes.length,
+              crc32: left.crc32Hex,
+              sha256: left.sha256Hex,
+              data: encodeTemplateBase64(left.bytes)
+            }
+          }
+        ]
       });
       setSavedEnrollment(result);
       setOperatorId(result.operator.id);
       databaseConfirmed = true;
-      appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · " + result.template.finger_position + " · template " + result.template.id + " · slot " + slot);
-      setNotice("Database saved. Cleaning temporary fingerprint from sensor...");
+      appendLog("DATABASE BATCH SAVE PASS · operator " + result.operator.id + " · RIGHT_THUMB + LEFT_THUMB");
+      setNotice("Kedua template berhasil disimpan dalam satu transaksi. Memverifikasi cleanup R503...");
       setNoticeKind("info");
-      await cleanupTemporaryTemplate(slot);
+      await cleanupTemporaryTemplates();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Enrollment save or cleanup failed.");
+      setNotice(error instanceof Error ? error.message : "Batch enrollment save or cleanup failed.");
       setNoticeKind("error");
-      appendLog((databaseConfirmed ? "SENSOR CLEANUP FAILED · " : "DATABASE SAVE FAILED · ") +
+      appendLog((databaseConfirmed ? "SENSOR CLEANUP FAILED · " : "DATABASE BATCH SAVE FAILED · ") +
         (error instanceof Error ? error.message : "unknown"));
     } finally {
-      templateBase64 = null;
       setBusy(false);
     }
   };
