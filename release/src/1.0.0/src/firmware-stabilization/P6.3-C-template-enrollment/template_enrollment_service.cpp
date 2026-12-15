@@ -347,8 +347,7 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
   const uint16_t preparedSlot = request["data"]["slot"].as<uint16_t>();
-  if (!temporaryTemplateCommitted || !isTemporarySlotTracked(preparedSlot) ||
-      preparedSlot <= 2) {
+  if (preparedSlot <= 2 || preparedSlot > MAX_PROTOCOL_SLOT) {
     makeError(id, "TEMPORARY_TEMPLATE_NOT_AUTHORIZED", responseLine);
     return true;
   }
@@ -356,6 +355,21 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
   bool occupied = false;
   if (!readSlotOccupied(finger, preparedSlot, occupied)) {
     makeError(id, "SENSOR_READ_FAILED", responseLine);
+    return true;
+  }
+  if (!isTemporarySlotTracked(preparedSlot)) {
+    // Idempotent retry: an untracked slot is accepted only when the sensor
+    // index table independently confirms that it is already empty.
+    if (!occupied) {
+      JsonDocument data;
+      data["deleted"] = true;
+      data["verified_empty"] = true;
+      data["slot"] = preparedSlot;
+      data["already_empty"] = true;
+      makeResponse(id, "ok", data, responseLine);
+    } else {
+      makeError(id, "TEMPORARY_TEMPLATE_NOT_AUTHORIZED", responseLine);
+    }
     return true;
   }
   if (!occupied) {
