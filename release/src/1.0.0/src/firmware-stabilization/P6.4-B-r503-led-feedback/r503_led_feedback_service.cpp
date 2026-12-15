@@ -30,6 +30,7 @@ enum class IdlePhase : uint8_t { GRADUAL_ON, GRADUAL_OFF, OFF_PAUSE };
 
 bool initialized = false;
 bool enrollmentMode = false;
+bool successHold = false;
 bool fingerIsPresent = false;
 bool transientFeedbackActive = false;
 bool touchLedActive = false;
@@ -115,6 +116,7 @@ void updateIdleSequence(Adafruit_Fingerprint &finger, uint32_t now) {
 void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady) {
   initialized = sensorReady;
   enrollmentMode = false;
+  successHold = false;
   fingerIsPresent = false;
   transientFeedbackActive = false;
   touchLedActive = false;
@@ -131,7 +133,7 @@ void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady) {
 
 void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
                            uint32_t now) {
-  if (!initialized) return;
+  if (!initialized || successHold) return;
   fingerIsPresent = fingerPresent;
 
   if (enrollmentMode) {
@@ -181,6 +183,7 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
 void setR503EnrollmentMode(Adafruit_Fingerprint &finger, bool active) {
   if (!initialized) return;
   enrollmentMode = active;
+  successHold = false;
   transientFeedbackActive = false;
   touchLedActive = false;
   if (active) {
@@ -194,6 +197,7 @@ void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
                        bool cancelled, uint32_t now) {
   if (!initialized) return;
   enrollmentMode = false;
+  successHold = success && !cancelled;
   const uint8_t color = (success && !cancelled) ? COLOR_BLUE : COLOR_RED;
   // The logical feedback lock is independent of LED command success.
   setAura(finger, FINGERPRINT_LED_FLASHING, FEEDBACK_LED_SPEED, color,
@@ -211,6 +215,6 @@ const char *getR503LedCommandStatus() {
 } // namespace AtomicProtocol
 
 bool AtomicProtocol::isR503LedFeedbackActive(uint32_t now) {
-  return transientFeedbackActive &&
-         static_cast<int32_t>(now - transientFeedbackUntil) < 0;
+  return successHold || (transientFeedbackActive &&
+         static_cast<int32_t>(now - transientFeedbackUntil) < 0);
 }
