@@ -909,3 +909,20 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Added test plan tests/P8-Data-Communication/P8.7-two-finger-enrollment/README.md.
 - Commits on main during implementation include API 00e72f8, schema 6861853, migration 3ad8107, API types 521e3bf, firmware prompt 62dec3e, dashboard a4a1464, API order enforcement 0becb0b, docs and test plan through df909ce.
 - CI, SQL migration on the user's XAMPP DB, and hardware test remain unverified. No firmware uploaded; no persistent sensor operation performed; slots 1 and 2 remain protected.
+
+
+## 2026-12-15 — Two-Finger Batch Enrollment workflow revision
+
+- User approved replacing the P8.7 sequential-save UX with **one Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment**.
+- P8.7 remains PASS for the earlier sequential workflow based on user confirmation. P8.8 is a separate new regression gate and must not inherit P8.7 PASS.
+- Current source changes are confined to `release/src/1.0.0/`; root source and `default_envs = p6` remain unchanged.
+- Dashboard now stages both exported/verified templates in RAM and calls one batch endpoint only after both are ready. Operator metadata is entered once.
+- New API endpoint `POST /api/v1/enrollments/batch` validates exactly RIGHT_THUMB then LEFT_THUMB, distinct temporary source slots >=3, both template integrity payloads, and persists one operator + two templates + one `ENROLLMENT_BATCH_STORED` audit event in one SQL transaction. `enrollment_status` becomes complete only on successful commit. Existing single-template endpoint remains for P8.7 compatibility.
+- Batch endpoint accepts a stable UUID derived from both SHA-256 digests and operator metadata; retry after a lost response returns the existing batch result instead of creating another operator.
+- Firmware temporary-slot recovery now tracks up to two R503 temporary slots in ESP32 NVS, permits a second `ENROLL_PREPARE` after first temporary commit, authorizes cleanup by tracked slot, and supports idempotent retry when a slot is already empty. Slots 1 and 2 remain protected.
+- After database confirmation, dashboard cleans both temporary slots and verifies each empty. Partial cleanup retry must not repeat the batch database POST. Cancellation before save cleans all staged temporary slots and creates no database record.
+- New test plan: `tests/P8-Data-Communication/P8.8-two-finger-batch-enrollment/README.md`. P8 index now records P8.7 PASS and P8.8 source-implemented/build-and-regression-pending.
+- Source commits during this revision include API batch endpoint `44b742e`, API types `c43b5b5`, firmware multi-slot tracking `247986c`, firmware preparation reset `fd9021c`, dashboard batch flow `7a109c3`, and subsequent recovery/idempotency/docs fixes through `bd0a643`.
+- GitHub Actions run `49521069675` was observed in progress for an intermediate commit; it is not evidence for the final source revision. Recheck CI against current main HEAD.
+- No fresh PlatformIO build, React/API build, XAMPP batch transaction test, or physical R503 regression has yet been confirmed. No firmware upload or physical persistent sensor operation was performed by the assistant.
+- Preserve slots 1 and 2, keep API localhost-only, do not expose template bytes, and do not claim P8.8 PASS until the full positive/negative test sequence passes.
