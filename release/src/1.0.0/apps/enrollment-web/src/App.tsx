@@ -31,7 +31,6 @@ export default function App() {
   const [successCooldown, setSuccessCooldown] = useState(false);
   const [preparedSlot, setPreparedSlot] = useState<number | null>(null);
   const [captureComplete, setCaptureComplete] = useState(false);
-  const [temporaryRecoveryPending, setTemporaryRecoveryPending] = useState(false);
   const [notice, setNotice] = useState("Hubungkan Enrollment Device melalui USB untuk memulai.");
   const [noticeKind, setNoticeKind] = useState<"info" | "success" | "error">("info");
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -71,7 +70,6 @@ export default function App() {
     const pending = await client.sendCommand<{ pending: boolean; prepared: boolean; slot: number; slots?: number[] }>("GET_TEMPORARY_STATE");
     const recoveredSlots = pending.data.slots ?? (pending.data.pending && pending.data.slot >= 3 ? [pending.data.slot] : []);
     setTemporarySlots(recoveredSlots);
-    setTemporaryRecoveryPending(recoveredSlots.length > 0);
     if (recoveredSlots.length > 0) setEnrollmentStarted(true);
     if (pending.data.prepared && pending.data.slot >= 3) {
       setPreparedSlot(pending.data.slot);
@@ -177,7 +175,6 @@ export default function App() {
       setTemporarySlots([]);
       setFingerPosition("RIGHT_THUMB");
       setPreparedSlot(response.data.slot);
-      setTemporaryRecoveryPending(false);
       setSelectedSlot(String(response.data.slot));
       setEnrollmentStarted(true);
       setCaptureComplete(false);
@@ -271,7 +268,6 @@ export default function App() {
       }
       setCaptureComplete(true);
       setTemporarySlots((current) => current.includes(preparedSlot) ? current : [...current, preparedSlot]);
-      setTemporaryRecoveryPending(true);
 
       setNotice("Fingerprint matched. Verifying template transfer...");
       const result = await exportStoredTemplate(client, preparedSlot);
@@ -340,7 +336,6 @@ export default function App() {
           [position]: { metadata: result.metadata, crc32Hex: result.crc32Hex, sha256Hex: result.sha256Hex }
         }));
       }
-      setTemporaryRecoveryPending(true);
       if (slotsToRecover.length === 1) {
         setFingerPosition("LEFT_THUMB");
         if (!preparedSlot) {
@@ -404,7 +399,6 @@ export default function App() {
     clearTemplate(true);
     setTemporarySlots([]);
     setVerified({});
-    setTemporaryRecoveryPending(false);
     setEnrollmentStarted(false);
     setPreparedSlot(null);
     setCaptureComplete(false);
@@ -464,7 +458,6 @@ export default function App() {
       await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
       clearTemplate();
       setTemporarySlots([]);
-      setTemporaryRecoveryPending(false);
       setEnrollmentStarted(false);
       setPreparedSlot(null);
       setCaptureComplete(false);
