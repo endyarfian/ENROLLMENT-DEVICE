@@ -1,8 +1,10 @@
 export interface CreateEnrollmentInput {
   operator: {
+    id?: string;
     name: string;
     sim_valid_until: string;
   };
+  finger_position: "RIGHT_THUMB" | "LEFT_THUMB";
   source: {
     device_id: string | null;
     slot: number;
@@ -24,9 +26,12 @@ export interface CreateEnrollmentResult {
     name: string;
     sim_valid_until: string;
     status: string;
+    enrollment_status: "incomplete" | "complete";
+    fingerprint_count: number;
   };
   template: {
     id: string;
+    finger_position: "RIGHT_THUMB" | "LEFT_THUMB";
     sensor_model: string;
     format: string;
     length: number;
