@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS enrollment_operators (
   operator_name VARCHAR(120) NOT NULL,
   sim_valid_until DATE NOT NULL,
   status ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
+  enrollment_status ENUM('incomplete', 'complete') NOT NULL DEFAULT 'incomplete',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3),
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS enrollment_operators (
 CREATE TABLE IF NOT EXISTS biometric_templates (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   operator_id BIGINT UNSIGNED NOT NULL,
+  finger_position ENUM('RIGHT_THUMB', 'LEFT_THUMB') NOT NULL,
   sensor_model VARCHAR(32) NOT NULL DEFAULT 'GROW-R503',
   template_format VARCHAR(64) NOT NULL,
   template_length SMALLINT UNSIGNED NOT NULL,
@@ -37,6 +39,7 @@ CREATE TABLE IF NOT EXISTS biometric_templates (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
   KEY idx_template_operator_id (operator_id),
+  UNIQUE KEY uq_operator_finger_position (operator_id, finger_position),
   KEY idx_template_sha256 (sha256),
   KEY idx_template_source (source_device_id, source_slot),
   CONSTRAINT fk_template_operator FOREIGN KEY (operator_id)
