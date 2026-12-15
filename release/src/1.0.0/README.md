@@ -56,3 +56,16 @@ Current implementation details:
 Make firmware tuning and fixes inside this versioned source snapshot first. Keep the root development source unchanged unless a deliberate synchronization is requested. After review and verification, build the selected PlatformIO environment and place the actual resulting `.bin` artifact in `release/build/1.0.0/`.
 
 Do not change `default_envs`, sensor persistence behavior, or tested P8 communication behavior without an explicit requirement and regression verification.
+
+
+## Idle interaction and power-management tuning
+
+- After the second capture, both dashboard and OLED request finger removal; matching/commit/export wait until the R503 reports no finger.
+- After database persistence and verified temporary-slot deletion, the success screen is shown for 5 seconds and then returns to the idle status screen.
+- Idle OLED status: `A.T.O.M`, `ENROLLMENT DEVICE`, `USB connected` or `waiting for USB`, and `sensor : ready` (or `sensor : error`).
+- After 30 seconds without dashboard commands or touch activity, the OLED plays happy once, then randomly cycles the existing `src/emoji` animations at 10 FPS.
+- Idle touch triggers random love/adore/happy animations. Five or more touch edges within 10 seconds trigger angry/furious/irritated animations for a short reaction window.
+- After 2 minutes without dashboard commands or touches, while no finger is held on the sensor, the OLED and R503 aura LED turn off. A dashboard command or a new touch wakes the device; a touch wake restores the idle status screen.
+- Emoji bitmaps are stored in flash (PROGMEM). No biometric data is stored in the emoji or UI subsystem.
+
+This is source-level tuning only. Run PlatformIO `p8`, React production build, and hardware regression before treating the tuning pass as verified. Do not overwrite or delete fingerprint slots 1 or 2.

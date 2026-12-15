@@ -21,3 +21,10 @@ bool isR503LedFeedbackActive(uint32_t now);
 const char *getR503LedCommandStatus();
 
 } // namespace AtomicProtocol
+
+
+// Idle power-management hooks; these commands control only the R503 aura LED.
+namespace AtomicProtocol {
+void sleepR503LedFeedback(Adafruit_Fingerprint &finger);
+void wakeR503LedFeedback(Adafruit_Fingerprint &finger);
+}

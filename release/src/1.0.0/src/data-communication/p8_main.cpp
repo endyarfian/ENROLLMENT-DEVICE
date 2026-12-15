@@ -10,6 +10,15 @@
 #include <Adafruit_SSD1306.h>
 #include <Adafruit_Fingerprint.h>
 #include <cstring>
+#include <esp_system.h>
+#include "../emoji/runtime_happy.h"
+#include "../emoji/runtime_smile.h"
+#include "../emoji/runtime_giggle.h"
+#include "../emoji/runtime_love.h"
+#include "../emoji/runtime_adore.h"
+#include "../emoji/runtime_angry.h"
+#include "../emoji/runtime_furious.h"
+#include "../emoji/runtime_irritated.h"
 #include "pin_config.h"
 #include "protocol_handler.h"
 #include "template_export_service.h"
@@ -38,6 +47,42 @@ uint32_t lastR503RecoveryAt = 0;
 constexpr uint32_t R503_RECOVERY_INTERVAL_MS = 5000;
 constexpr uint8_t R503_FAILURES_BEFORE_RECOVERY = 3;
 uint8_t consecutiveR503Failures = 0;
+
+enum class DisplayScene : uint8_t { IDLE_STATUS, IDLE_ANIMATION, ENROLLMENT };
+enum class TouchMood : uint8_t { NONE, AFFECTION, ANGRY };
+struct EmojiAnimation { const uint8_t *const *frames; uint8_t frameCount; };
+
+DisplayScene displayScene = DisplayScene::IDLE_STATUS;
+TouchMood touchMood = TouchMood::NONE;
+EmojiAnimation activeAnimation = {nullptr, 0};
+uint8_t animationFrameIndex = 0;
+uint32_t lastAnimationFrameAt = 0;
+uint32_t lastActivityAt = 0;
+uint32_t touchReactionUntil = 0;
+uint32_t touchTimes[5] = {0, 0, 0, 0, 0};
+uint8_t touchTimeIndex = 0;
+bool touchReactionActive = false;
+bool enrollmentUiActive = false;
+bool successScreenActive = false;
+uint32_t successScreenStartedAt = 0;
+bool displaySleeping = false;
+bool lastUsbConnected = false;
+
+const EmojiAnimation IDLE_EMOJIS[] = {
+  {emojiSmileFrames, emojiSmileFrameCount},
+  {emojiGiggleFrames, emojiGiggleFrameCount},
+  {emojiHappyFrames, emojiHappyFrameCount}
+};
+const EmojiAnimation AFFECTION_EMOJIS[] = {
+  {emojiLoveFrames, emojiLoveFrameCount},
+  {emojiAdoreFrames, emojiAdoreFrameCount},
+  {emojiHappyFrames, emojiHappyFrameCount}
+};
+const EmojiAnimation ANGRY_EMOJIS[] = {
+  {emojiAngryFrames, emojiAngryFrameCount},
+  {emojiFuriousFrames, emojiFuriousFrameCount},
+  {emojiIrritatedFrames, emojiIrritatedFrameCount}
+};
 
 
 AtomicProtocol::DeviceStatus deviceStatus = {
@@ -84,6 +129,174 @@ bool responseIsSuccessful(const String &line) {
 }
 
 
+
+void drawCenteredText(const char *text, int16_t y) {
+  int16_t x = 0, boundsY = 0;
+  uint16_t width = 0, height = 0;
+  oled.getTextBounds(text, 0, y, &x, &boundsY, &width, &height);
+  oled.setCursor((128 - static_cast<int16_t>(width)) / 2, y);
+  oled.print(text);
+}
+
+void drawIdleStatus() {
+  if (!deviceStatus.oledReady || displaySleeping) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(1);
+  drawCenteredText("A.T.O.M", 1);
+  drawCenteredText("ENROLLMENT DEVICE", 17);
+  drawCenteredText(HWCDC::isPlugged() ? "USB connected" : "waiting for USB", 34);
+  drawCenteredText(deviceStatus.sensorReady ? "sensor : ready" : "sensor : error", 50);
+  oled.display();
+  displayScene = DisplayScene::IDLE_STATUS;
+  touchReactionActive = false;
+}
+
+void drawActiveEmojiFrame() {
+  if (!deviceStatus.oledReady || displaySleeping || !activeAnimation.frames ||
+      activeAnimation.frameCount == 0) return;
+  oled.clearDisplay();
+  oled.drawBitmap(0, 0, activeAnimation.frames[animationFrameIndex],
+                  HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT,
+                  SSD1306_WHITE);
+  oled.display();
+}
+
+void selectEmoji(const EmojiAnimation &animation) {
+  activeAnimation = animation;
+  animationFrameIndex = 0;
+  lastAnimationFrameAt = millis();
+  displayScene = DisplayScene::IDLE_ANIMATION;
+  drawActiveEmojiFrame();
+}
+
+void selectRandomEmoji(const EmojiAnimation *pool, size_t count) {
+  if (count == 0) return;
+  const size_t selected = static_cast<size_t>(random(0, static_cast<long>(count)));
+  selectEmoji(pool[selected]);
+}
+
+void startTouchReaction(uint32_t now) {
+  uint8_t recentTouches = 0;
+  for (uint8_t i = 0; i < 5; ++i) {
+    if (touchTimes[i] != 0 && now - touchTimes[i] <= 10000UL) ++recentTouches;
+  }
+  touchReactionActive = true;
+  touchReactionUntil = now + 3500UL;
+  if (recentTouches >= 5) {
+    touchMood = TouchMood::ANGRY;
+    selectRandomEmoji(ANGRY_EMOJIS, sizeof(ANGRY_EMOJIS) / sizeof(ANGRY_EMOJIS[0]));
+  } else {
+    touchMood = TouchMood::AFFECTION;
+    selectRandomEmoji(AFFECTION_EMOJIS, sizeof(AFFECTION_EMOJIS) / sizeof(AFFECTION_EMOJIS[0]));
+  }
+}
+
+void recordIdleTouch(uint32_t now) {
+  touchTimes[touchTimeIndex] = now == 0 ? 1 : now;
+  touchTimeIndex = static_cast<uint8_t>((touchTimeIndex + 1U) % 5U);
+  lastActivityAt = now;
+  if (displaySleeping) {
+    displaySleeping = false;
+    if (deviceStatus.oledReady) {
+      oled.ssd1306_command(SSD1306_DISPLAYON);
+      deviceStatus.displayAwake = true;
+    }
+    AtomicProtocol::wakeR503LedFeedback(finger);
+    drawIdleStatus();
+    return;
+  }
+  if (enrollmentUiActive || successScreenActive) return;
+  startTouchReaction(now);
+}
+
+void wakeIdleDisplay() {
+  if (!displaySleeping) return;
+  displaySleeping = false;
+  if (deviceStatus.oledReady) {
+    oled.ssd1306_command(SSD1306_DISPLAYON);
+    deviceStatus.displayAwake = true;
+  }
+  AtomicProtocol::wakeR503LedFeedback(finger);
+  lastActivityAt = millis();
+  drawIdleStatus();
+}
+
+void enterIdleSleep() {
+  if (displaySleeping || enrollmentUiActive || successScreenActive ||
+      deviceStatus.fingerPresent) return;
+  if (deviceStatus.oledReady) {
+    oled.ssd1306_command(SSD1306_DISPLAYOFF);
+    deviceStatus.displayAwake = false;
+  }
+  AtomicProtocol::sleepR503LedFeedback(finger);
+  displaySleeping = true;
+  touchReactionActive = false;
+  displayScene = DisplayScene::IDLE_STATUS;
+}
+
+void serviceSuccessScreenTimeout(uint32_t now) {
+  if (!successScreenActive || now - successScreenStartedAt < 5000UL) return;
+  successScreenActive = false;
+  enrollmentUiActive = false;
+  AtomicProtocol::setR503EnrollmentMode(finger, false);
+  drawIdleStatus();
+}
+
+void serviceEmojiAnimation(uint32_t now) {
+  if (displayScene != DisplayScene::IDLE_ANIMATION || !activeAnimation.frames ||
+      activeAnimation.frameCount == 0 || now - lastAnimationFrameAt < 100UL) return;
+  lastAnimationFrameAt = now;
+  if (animationFrameIndex + 1U < activeAnimation.frameCount) {
+    ++animationFrameIndex;
+    drawActiveEmojiFrame();
+    return;
+  }
+  if (touchMood == TouchMood::ANGRY) {
+    selectRandomEmoji(ANGRY_EMOJIS, sizeof(ANGRY_EMOJIS) / sizeof(ANGRY_EMOJIS[0]));
+  } else if (touchMood == TouchMood::AFFECTION) {
+    selectRandomEmoji(AFFECTION_EMOJIS, sizeof(AFFECTION_EMOJIS) / sizeof(AFFECTION_EMOJIS[0]));
+  } else {
+    selectRandomEmoji(IDLE_EMOJIS, sizeof(IDLE_EMOJIS) / sizeof(IDLE_EMOJIS[0]));
+  }
+}
+
+void serviceIdleUi(uint32_t now) {
+  const bool usbConnected = HWCDC::isPlugged();
+  if (usbConnected != lastUsbConnected) {
+    lastUsbConnected = usbConnected;
+    if (!displaySleeping && displayScene == DisplayScene::IDLE_STATUS &&
+        !enrollmentUiActive && !successScreenActive) drawIdleStatus();
+  }
+  if (displaySleeping || enrollmentUiActive || successScreenActive) return;
+
+  if (touchReactionActive && static_cast<int32_t>(now - touchReactionUntil) >= 0) {
+    touchReactionActive = false;
+    touchMood = TouchMood::NONE;
+    drawIdleStatus();
+  }
+  if (!deviceStatus.fingerPresent && now - lastActivityAt >= 120000UL) {
+    enterIdleSleep();
+    return;
+  }
+  if (!touchReactionActive && now - lastActivityAt >= 30000UL &&
+      displayScene == DisplayScene::IDLE_STATUS) {
+    selectEmoji({emojiHappyFrames, emojiHappyFrameCount});
+    touchMood = TouchMood::NONE;
+  }
+  serviceEmojiAnimation(now);
+}
+
+void noteDashboardActivity() {
+  lastActivityAt = millis();
+  if (displaySleeping) {
+    wakeIdleDisplay();
+    return;
+  }
+  if (!successScreenActive && !enrollmentUiActive &&
+      displayScene == DisplayScene::IDLE_ANIMATION) drawIdleStatus();
+}
+
 void drawEnrollmentScreen(const char *state) {
   if (!deviceStatus.oledReady) return;
   oled.clearDisplay();
@@ -94,6 +307,13 @@ void drawEnrollmentScreen(const char *state) {
   oled.drawRect(48, 2, 32, 32, SSD1306_WHITE);
   const char *line1 = "";
   const char *line2 = "";
+  if (strcmp(state, "success") == 0) {
+    successScreenActive = true;
+    successScreenStartedAt = millis();
+  } else {
+    successScreenActive = false;
+  }
+  displayScene = DisplayScene::ENROLLMENT;
   if (strcmp(state, "started") == 0) line1 = "ENROLLMENT STARTED";
   else if (strcmp(state, "prompt_first") == 0) {
     line1 = "PLACE YOUR RIGHT";
@@ -103,6 +323,9 @@ void drawEnrollmentScreen(const char *state) {
     line2 = "THUMB";
   } else if (strcmp(state, "prompt_second") == 0) {
     line1 = "PLACE SAME FINGER";
+  } else if (strcmp(state, "remove_second") == 0) {
+    line1 = "REMOVE YOUR";
+    line2 = "FINGER";
   } else if (strcmp(state, "success") == 0) {
     line1 = "ENROLLMENT SUCCESS";
   } else {
@@ -142,13 +365,21 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
                      strcmp(state, "prompt_first") == 0 ||
                      strcmp(state, "lift_first") == 0 ||
                      strcmp(state, "prompt_second") == 0 ||
+                     strcmp(state, "remove_second") == 0 ||
                      strcmp(state, "success") == 0 ||
                      strcmp(state, "ready") == 0;
   if (!valid) {
     emitError("INVALID_ENROLLMENT_UI_STATE", line);
     return true;
   }
-  drawEnrollmentScreen(state);
+  if (strcmp(state, "ready") == 0) {
+    enrollmentUiActive = false;
+    successScreenActive = false;
+    AtomicProtocol::setR503EnrollmentMode(finger, false);
+    drawIdleStatus();
+  } else {
+    drawEnrollmentScreen(state);
+  }
   JsonDocument response;
   response["type"] = "response";
   response["protocol"] = AtomicProtocol::PROTOCOL_VERSION;
@@ -162,6 +393,7 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
 
 void processReceivedLine(const String &line) {
   if (line.length() == 0) return;
+  noteDashboardActivity();
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
 
   // A USB connection alone is not an authorized protocol session. Before
@@ -238,6 +470,9 @@ void processReceivedLine(const String &line) {
   }
 
   if (requestCommandIs(line, "ENROLL_PREPARE") && responseIsSuccessful(response)) {
+    enrollmentUiActive = true;
+    successScreenActive = false;
+    touchReactionActive = false;
     AtomicProtocol::setR503EnrollmentMode(finger, true);
     drawEnrollmentScreen("started");
   }
@@ -256,6 +491,10 @@ void processReceivedLine(const String &line) {
        requestCommandIs(line, "ENROLL_PREPARE")) &&
       responseIsSuccessful(response)) {
     AtomicProtocol::resetFingerprintCapture();
+  }
+  if (requestCommandIs(line, "ENROLL_CANCEL") && responseIsSuccessful(response)) {
+    enrollmentUiActive = false;
+    successScreenActive = false;
   }
 
   const bool ledFeedbackCommand =
@@ -349,6 +588,7 @@ void attemptR503Recovery(uint32_t now) {
   consecutiveR503Failures = 0;
 
   AtomicProtocol::beginR503LedFeedback(finger, parametersReady);
+  if (displaySleeping) AtomicProtocol::sleepR503LedFeedback(finger);
 }
 
 void initializeHardware() {
@@ -365,16 +605,10 @@ void initializeHardware() {
   deviceStatus.wakeupPinLow = (digitalRead(Pins::R503_WAKEUP) == LOW);
   AtomicProtocol::beginR503LedFeedback(finger, deviceStatus.sensorReady);
 
-  if (deviceStatus.oledReady) {
-    oled.clearDisplay();
-    oled.setTextColor(SSD1306_WHITE);
-    oled.setTextSize(1);
-    oled.setCursor(0, 0);
-    oled.println("A.T.O.M. Enrollment");
-    oled.println("Protocol P8");
-    oled.println(deviceStatus.sensorReady ? "R503: READY" : "R503: ERROR");
-    oled.display();
-  }
+  lastUsbConnected = HWCDC::isPlugged();
+  lastActivityAt = millis();
+  displaySleeping = false;
+  if (deviceStatus.oledReady) drawIdleStatus();
 }
 
 // getImage() only checks the temporary image buffer. It does not access stored
@@ -411,9 +645,11 @@ void pollFingerPresence() {
   }
 
   consecutiveR503Failures = 0;
+  const bool previousPresent = deviceStatus.fingerPresent;
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
+  if (currentPresent && !previousPresent) recordIdleTouch(now);
   AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
   AtomicProtocol::observeFingerprintPresence(true, currentPresent);
   const bool fingerprintEventsEnabled =
@@ -428,6 +664,8 @@ void setup() {
   const uint32_t startedAt = millis();
   while (!Serial && (millis() - startedAt) < 8000UL) delay(10);
   initializeHardware();
+  randomSeed(static_cast<unsigned long>(esp_random()));
+  lastActivityAt = millis();
   AtomicProtocol::restoreTemporaryTemplateRecoveryState();
 }
 
@@ -435,6 +673,9 @@ void loop() {
   handleUsbConnectionState();
   pollUsbSerial();
   pollFingerPresence();
+  const uint32_t now = millis();
+  serviceSuccessScreenTimeout(now);
+  serviceIdleUi(now);
   events.serviceFingerEvents(session.isActive());
   delay(2);
 }

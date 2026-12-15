@@ -221,6 +221,11 @@ export default function App() {
       await waitForFingerState(client, true);
       const secondCapture = await client.sendCommand("ENROLL_CAPTURE_SECOND");
       if (secondCapture.status !== "ok") throw new Error("Second fingerprint capture failed: " + String((secondCapture.data as Record<string, unknown>).code ?? "sensor error"));
+      setNotice("Remove your finger from the sensor.");
+      const removeSecondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "remove_second" });
+      if (removeSecondPrompt.status !== "ok") throw new Error("Could not show second finger-removal prompt.");
+      await waitForFingerState(client, false);
+
       const commit = await client.sendCommand<{ stored: boolean; slot: number; temporary: boolean }>("ENROLL_COMMIT");
       if (commit.status !== "ok" || !commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
         throw new Error("Temporary fingerprint template was not committed safely.");
@@ -299,6 +304,11 @@ export default function App() {
     appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
     setNotice("Enrollment success.");
     setNoticeKind("success");
+    window.setTimeout(() => {
+      setNotice((current) => current === "Enrollment success."
+        ? "Device ready for next enrollment."
+        : current);
+    }, 5000);
     try {
       await refreshDevice(client);
     } catch (error) {
