@@ -8,7 +8,7 @@ The device uses an ESP32-C3 SuperMini, an OLED status display and a GROW R503 fi
 
 - **Stable workflow:** P8.8 — two-finger batch enrollment. The user has confirmed that the complete workflow behaves as expected.
 - **Enrollment sequence:** one Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment → one database transaction → verify cleanup of both temporary R503 slots.
-- **Automated verification:** latest GitHub Actions run [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed for commit `12d3e79001752ec29952e669d51f4fe8d73e06b8` (P8 firmware build, React production build, API typecheck/build).
+- **Automated verification:** latest GitHub Actions run [#64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344) passed the P8 firmware build, React production build and API typecheck/build after the versioned release documentation refresh. The underlying P8.8 source baseline is commit `12d3e79001752ec29952e669d51f4fe8d73e06b8` (also verified by run [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721)).
 - **PlatformIO root default:** `p6`. Keep unchanged unless explicitly approved.
 - **Release workspace:** maintained source is under `release/src/1.0.0/`; build records and CI artifact information are under `release/build/1.0.0/`.
 - **Open hardware investigation:** Sensor #1 responds correctly to isolated raw R503 protocol diagnostics, but its integration through the normal P8.8 firmware has still reported `SENSOR_UNAVAILABLE`. Do not confuse this sensor-specific investigation with the user-confirmed P8.8 baseline.
