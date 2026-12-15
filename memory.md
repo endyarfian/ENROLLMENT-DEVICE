@@ -98,7 +98,6 @@ Fleet Device target hardware stated by the user:
 - Operator can mark tasks complete using the device navigation buttons.
 - Dashboard sends each Fleet Device its task list. Each task record needs at minimum a task name and task coordinates.
 - Include a Map button that opens the MAP page.
-
 **D. MAP page**
 - Show task location point(s) and current Fleet Device location.
 - Show angle/bearing relative to azimuth, compass/cardinal direction, and distance from Fleet Device to the selected task.
@@ -198,7 +197,6 @@ Repository: `endyarfian/ENROLLMENT-DEVICE`
 | P3 | Fingerprint search/verification against stored template | No |
 | P4 | USB serial protocol smoke test (PING/INFO/COUNT/CAPTURE, parser handling) | No |
 | P5 | Host-command enrollment-flow simulation and display/status prompts; not production dashboard integration | No |
-
 Test plans are under `tests/P0` ... `tests/P5`; consolidated results in `tests/TEST_REPORT_TEMPLATE.md`.
 
 ### P0 — confirmed PASS
@@ -297,8 +295,7 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 ### P5 — Enrollment UI / host-command simulation
 - P5 is a serial-terminal/dashboard simulation, not real browser Web Serial or server integration.
 - User confirmed dashboard-simulator commands and OLED prompts behaved as intended:
-  - `ENROLL/1 START_ENROLLMENT`: enrollment start / follow dashboard.
-  - `ENROLL/1 PROMPT PLACE_FINGER`: display asks user to place finger.
+  - `ENROLL/1 START_ENROLLMENT`: enrollment start / follow dashboard.  - `ENROLL/1 PROMPT PLACE_FINGER`: display asks user to place finger.
   - `ENROLL/1 PROMPT PLACE_AGAIN`: display asks user to lift and place the same finger again.
   - `ENROLL/1 PROMPT SUCCESS`: display reports enrollment success.
   - `ENROLL/1 PROMPT FAILED`: display reports failure / try again.
@@ -397,8 +394,7 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 - Latest confirmed R503 state before P8: count 2; slot 1 occupied; slot 2 occupied; slot 3 empty; next available slot 3. Preserve slots 1 and 2.
 - P8.1 must be read-only. Do not execute `ENROLL_COMMIT`, `storeModel`, overwrite, delete, `deleteModel()`, or `emptyDatabase()` during export feasibility.
 - Slot count/info is not template export. Export is proven only after actual template bytes are received and integrity-checked.
-- No changed firmware upload without explicit user authorization.
-- Treat template data as sensitive biometric data; do not expose raw bytes in normal list responses/browser logs. Production encryption, key management, authorization, retention, and audit policy must be designed before Supabase deployment.
+- No changed firmware upload without explicit user authorization.- Treat template data as sensitive biometric data; do not expose raw bytes in normal list responses/browser logs. Production encryption, key management, authorization, retention, and audit policy must be designed before Supabase deployment.
 - Verify actual template format/length and library behavior; same sensor model alone does not prove byte-level compatibility.
 - P6 remains validated baseline; P7.7 passed for executed scope; `default_envs = p6`; firmware `1.0.0-dev`; `device_id: null`.
 
@@ -497,8 +493,7 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 
 The revised P8 firmware was exercised on the ESP32-C3 over COM7 at 115200 baud. User-supplied logs confirm:
 - HELLO/DEVICE_READY, PING, GET_INFO, GET_STATUS and GET_CAPABILITIES passed.
-- `EXPORT_TEMPLATE {slot}` returned metadata for slot 1 and slot 2 with `template_length=1536`, `sensor_packet_payload_size=128`, `sensor_packet_count=12`, `chunk_size=384`, `chunk_count=4`, `template_format=r503-template-1536-byte-v1`, `encoding=base64-per-chunk`, and `read_only=true`.
-- Both exports were served as four 384-byte chunks through `READ_TEMPLATE_CHUNK`, with offsets 0, 384, 768 and 1152.
+- `EXPORT_TEMPLATE {slot}` returned metadata for slot 1 and slot 2 with `template_length=1536`, `sensor_packet_payload_size=128`, `sensor_packet_count=12`, `chunk_size=384`, `chunk_count=4`, `template_format=r503-template-1536-byte-v1`, `encoding=base64-per-chunk`, and `read_only=true`.- Both exports were served as four 384-byte chunks through `READ_TEMPLATE_CHUNK`, with offsets 0, 384, 768 and 1152.
 - Both transfers ended successfully using `END_TEMPLATE_EXPORT`, returning `released=true`.
 - The firmware path is read-only. No enrollment commit, template write, overwrite, or delete was invoked.
 
@@ -597,8 +592,7 @@ The earlier P8 plan grouped React as P8.3, API/database as P8.4 and E2E as P8.5.
 
 ### P8 stage numbering
 
-The active execution breakdown is:
-- P8.1 — R503 export feasibility: PASS.
+The active execution breakdown is:- P8.1 — R503 export feasibility: PASS.
 - P8.2 — firmware template export: hardware PASS for slots 1 and 2.
 - P8.3 — existing HTML Host Test Client transfer/reassembly/CRC32: PASS for slots 1 and 2.
 - P8.4 — production React front-end: source committed; npm build and browser/hardware tests pending.
@@ -697,7 +691,6 @@ User supplied local PowerShell evidence:
 - `npm run build` in `apps/enrollment-api/` completed successfully.
 - `npm run dev` started API at `http://127.0.0.1:3001`.
 - This confirms backend typecheck/build and API-to-database connectivity. It does not prove schema inserts or template persistence/retrieval.
-
 React P8.5 integration committed:
 - Added `apps/enrollment-web/src/lib/api.ts`, a separate HTTP client with `VITE_API_BASE_URL` defaulting to `http://127.0.0.1:3001`.
 - Added `apps/enrollment-web/src/vite-env.d.ts` for Vite environment typing.
@@ -798,7 +791,6 @@ React P8.5 integration committed:
 - Future tuning for this version is to happen in `release/src/1.0.0/`; do not silently modify the root development source. Build output goes to `release/build/1.0.0/` only after build verification.
 - No firmware build, upload, or sensor persistent operation was performed when creating this workspace.
 
-
 ---
 
 ## 2026-12-15 — A.T.O.M. Enrolment Device 1.0.0 guided workflow tuning
@@ -897,8 +889,7 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Source change committed on `main`; React/CI and physical hardware regression are pending. No firmware upload or persistent R503 operation was performed. Slots 1 and 2 remain protected.
 
 
-## 2026-12-15 — Two-finger enrollment (RIGHT_THUMB + LEFT_THUMB)
-- User decision: each operator must register both thumbs; RIGHT_THUMB is recorded first, LEFT_THUMB second. Both are equal credentials and can independently authenticate with identical access rights. There is no primary/backup distinction.
+## 2026-12-15 — Two-finger enrollment (RIGHT_THUMB + LEFT_THUMB)- User decision: each operator must register both thumbs; RIGHT_THUMB is recorded first, LEFT_THUMB second. Both are equal credentials and can independently authenticate with identical access rights. There is no primary/backup distinction.
 - Implemented in versioned release/src/1.0.0/ only:
   - Firmware OLED prompt state accepts finger_position and renders right/left-specific place, lift and second-capture prompts.
   - React captures/saves RIGHT_THUMB, cleans and verifies its temporary R503 slot, then asks the admin to start the LEFT_THUMB stage using the same operator metadata and operator ID. Final success occurs only after left-thumb persistence and verified cleanup.
@@ -942,3 +933,72 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Therefore automated component build checks are PASS. P8.8 end-to-end XAMPP transaction, actual ESP32-C3/R503 operation, cleanup recovery and negative tests remain pending user verification. No firmware upload or physical sensor persistent operation was performed by assistant.
 
 - Follow-up: full GitHub Actions run `49522572082` completed successfully with all three jobs PASS (ESP32-C3 P8 PlatformIO, React production build, API typecheck/build). This is the complete automated CI result for the batch source revision tested in that run. P8.8 hardware and XAMPP regression remains pending.
+
+## 2026-12-15 — Repository cleanup and P8.8 stable baseline handoff
+
+## 2026-12-15 — Repository cleanup and P8.8 stable baseline handoff
+
+### Canonical repository and structure
+- Canonical repository: `endyarfian/ENROLLMENT-DEVICE`; canonical URL: https://github.com/endyarfian/ENROLLMENT-DEVICE.
+- Work on `main`; do not create branches unless explicitly requested.
+- Current main HEAD after unused emoji cleanup: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+- Root `apps/` was removed intentionally. Do not recreate it. Maintained React dashboard and Node API live only under `release/src/1.0.0/apps/`.
+- Root P0–P8 PlatformIO environments and historical tests remain. Root `platformio.ini` default is `p6`; keep it unchanged.
+- Versioned 1.0.0 source work is confined to `release/src/1.0.0/`; release build notes/artifact records live in `release/build/1.0.0/`.
+- Unused source/legacy emoji headers were removed. Exactly 16 runtime headers remain under `release/src/1.0.0/src/emoji/runtime_*.h`; they are used by P8 firmware.
+- Do not delete release applications, P0–P8 config, tests, or runtime emoji assets during cleanup.
+
+### Stable P8.8 baseline — user-confirmed
+- User confirmed the P8.8 two-finger batch enrollment workflow behaves as expected and is stable.
+- Flow: one Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment → one SQL transaction → cleanup and verify both temporary R503 slots.
+- Both thumbs have equal authentication authority; RIGHT_THUMB is only the required enrollment order.
+- Both verified exports are staged before the one batch API POST. Database transaction creates one operator, two finger-template rows and one batch audit event.
+- After DB confirmation, both tracked temporary sensor slots are deleted and independently verified empty. Partial cleanup retry does not repeat DB POST.
+- Request UUID is random per session and stored in browser sessionStorage; it contains no biometric data and supports idempotent retry.
+- Fingerprint mismatch aborts the whole session; do not preserve one finger as a partial enrollment.
+- R503 slots 1 and 2 remain protected; temporary allocations start at slot 3.
+- P8.1–P8.8 are recorded PASS for their documented/user-confirmed scopes. P8.7 remains the historical sequential-save test; P8.8 is the current batch baseline.
+- Latest CI run #63, URL https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721, passed all jobs for exact commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`: ESP32-C3 P8 PlatformIO build, React production build, Node API typecheck/build. CI does not imply firmware upload.
+- No firmware upload has been performed by the assistant. User runs local VS Code/PlatformIO uploads; never upload without fresh explicit approval.
+
+### Hardware baseline
+- Board: ESP32-C3 SuperMini 16-pin; PlatformIO target `esp32-c3-devkitm-1`.
+- OLED: SSD1306 128×64 I2C, address 0x3C; SDA GPIO0, SCL GPIO1.
+- R503 UART 57600 baud: sensor TXD → ESP GPIO4; sensor RXD ← ESP GPIO5.
+- R503 WAKEUP active LOW → ESP GPIO6 INPUT_PULLUP.
+- USB CDC 115200 baud; PlatformIO upload speed 460800 baud.
+- Idle display: after 30 seconds inactivity, happy animation first then random selection from 16 runtime emoji assets. Touch during animation restores idle status.
+- After 2 minutes without dashboard commands or touch, with no finger held, OLED and R503 aura LED turn off. Dashboard command or active-low WAKEUP touch wakes display; touch wake suppressed until finger release.
+- Success is displayed for 5 seconds only after database persistence and verified cleanup of temporary sensor template(s).
+
+### Sensor #1 — unresolved integration diagnosis
+- User explicitly authorized clearing all templates on Sensor #1; database was confirmed zero before/after. Do not run erase again.
+- Recovery firmware `src/recovery/erase_r503.cpp` calls `emptyDatabase()` on boot; never reflash/run it again as routine recovery.
+- Raw diagnostics on Sensor #1 repeatedly received valid ACKs for GET_PARAMETERS, GET_TEMPLATE_COUNT (zero) and VERIFY_PASSWORD using default password.
+- However, normal P8.8 firmware integration after USB handshake has still reported `SENSOR_UNAVAILABLE`; Sensor #2 worked on the same ESP32-C3/circuit. This remains unresolved and sensor-specific. Raw command ACKs do not prove full P8.8 initialization or enrollment.
+- Do not claim Sensor #1 repaired; do not perform further destructive sensor operations without explicit authorization.
+
+### Local cleanup state (user's Windows workspace)
+- User ran `git status --short --untracked-files=all` from `release/`, then `git pull origin main`; result was already up to date and `Test-Path .\apps` returned False.
+- Untracked local leftovers reported:
+  - `../apps/enrollment-api/package-lock.json`
+  - `../apps/enrollment-web/package-lock.json`
+  - `src/1.0.0/apps/enrollment-api/package-lock.json`
+  - `src/1.0.0/apps/enrollment-web/package-lock.json`
+  - `../src/recovery/platformio.ini`
+  - `../src/recovery/src/erase_r503.cpp`
+  - `../tatus --short`
+- From `release/`, `src/1.0.0/apps/` maps to the maintained `release/src/1.0.0/apps/` and must be preserved. Its local package-lock files are untracked; inspect before deciding whether to add them for reproducible dependency installs.
+- Root `../apps/` only had the two old package-lock files according to the status output; it is obsolete and should be removed locally after inspection.
+- Root `../src/recovery/` is the old destructive recovery utility and should be removed locally after confirming no required files remain. Never commit or run it.
+- `../tatus --short` appears to be an accidental file; inspect and remove if confirmed accidental.
+- Do not use `git clean -fd` blindly. Assistant cannot directly modify the user's Windows working directory; give exact PowerShell steps and ask for output when local cleanup needs verification.
+
+### Documentation and safety
+- Root README is the repository entry point.
+- Current operational docs: `docs/development.md`, `docs/hardware-baseline.md`, `docs/project-status.md`, `docs/test-history.md`.
+- P8 stage index and current test: `tests/P8-Data-Communication/README.md` and `tests/P8-Data-Communication/P8.8-two-finger-batch-enrollment/README.md`.
+- API is unauthenticated and loopback-only; never expose to LAN/public.
+- Never show raw biometric templates, Base64 payloads or SQL `template_data`.
+- No persistent fingerprint operations without explicit authorization.
+- Do not change root/release `default_envs = p6` without explicit release approval.
