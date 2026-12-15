@@ -255,7 +255,7 @@ void processReceivedLine(const String &line) {
   if (response.length() > 0) Serial.println(response);
 
   if (session.activateAfterSuccessfulHello(line, response)) {
-    AtomicProtocol::resetEnrollmentPreparation();
+    // Keep a pending temporary-template slot available for post-reconnect cleanup.
     AtomicProtocol::resetFingerprintCapture();
     events.resetSessionEvents();
     events.serviceHandshakeEvents(deviceStatus);
