@@ -41,7 +41,8 @@ Current implementation details:
 - Temporary allocation begins at slot 3; slots 1 and 2 are excluded from allocation and the delete command refuses slots 1 and 2.
 - `ENROLL_DELETE_TEMPORARY` requires the active prepared slot and a committed temporary model; firmware verifies the index table is empty after `deleteModel()`.
 - USB detach/session reconnect preserves the prepared slot state in RAM to allow a cleanup retry while the ESP32 remains powered.
-- This implementation does not yet persist the temporary-slot recovery marker across an ESP32 power cycle. If power is lost while a temporary model remains stored, automatic cleanup recovery after reboot is not yet implemented.
+- The ESP32 stores only the temporary slot number in NVS before writing the temporary sensor model. The biometric template itself is not copied into ESP32 NVS. On reboot, firmware restores the pending slot marker so a database-confirmed cleanup can be retried.
+- The dashboard retains the database-confirmed cleanup marker during a USB disconnect while the page remains open. A full browser-page reload recovery UI for a pending marker is not yet implemented.
 - A real build, OLED visual inspection, LED timing verification, and full hardware/database regression are still required.
 
 ## Tuning policy
