@@ -28,6 +28,7 @@ export default function App() {
   const [savedEnrollment, setSavedEnrollment] = useState<BatchEnrollmentResult | null>(null);
   const [temporarySlots, setTemporarySlots] = useState<number[]>([]);
   const [enrollmentStarted, setEnrollmentStarted] = useState(false);
+  const [mismatchCleanupPending, setMismatchCleanupPending] = useState(false);
   const [successCooldown, setSuccessCooldown] = useState(false);
   const [preparedSlot, setPreparedSlot] = useState<number | null>(null);
   const [captureComplete, setCaptureComplete] = useState(false);
@@ -249,6 +250,7 @@ export default function App() {
       setPreparedSlot(null);
       setCaptureComplete(false);
       setSavedEnrollment(null);
+      setMismatchCleanupPending(false);
       setOperatorId(null);
       setOperatorName("");
       setSimValidUntil("");
@@ -265,7 +267,56 @@ export default function App() {
         (error instanceof Error ? error.message : "unknown error") +
         ". Gunakan Recover temporary templates untuk memeriksa dan menyelesaikan cleanup.");
       setNoticeKind("error");
+      setMismatchCleanupPending(true);
       appendLog("MISMATCH CLEANUP INCOMPLETE · " + (error instanceof Error ? error.message : "unknown"));
+    }
+  };
+
+  const retryMismatchCleanup = async () => {
+    const client = clientRef.current;
+    if (!client || busy || !mismatchCleanupPending) return;
+    setBusy(true);
+    setNotice("Mengulangi cleanup seluruh temporary slot setelah enrollment gagal...");
+    setNoticeKind("info");
+    try {
+      await client.sendCommand("ENROLL_CANCEL");
+      const slotsToDelete = [...new Set([
+        ...temporarySlots,
+        ...Object.values(templateRef.current).map((template) => template?.metadata.slot ?? 0),
+        preparedSlot ?? 0
+      ])].filter((slot) => slot >= 3).sort((a, b) => b - a);
+      for (const slot of slotsToDelete) {
+        const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
+          "ENROLL_DELETE_TEMPORARY", { slot }, 10000
+        );
+        if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
+          throw new Error("Temporary slot " + slot + " belum dapat diverifikasi kosong.");
+        }
+        appendLog("MISMATCH CLEANUP RETRY PASS · slot " + slot + " verified empty");
+      }
+      await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
+      clearTemplate();
+      setTemporarySlots([]);
+      setEnrollmentStarted(false);
+      setPreparedSlot(null);
+      setCaptureComplete(false);
+      setSavedEnrollment(null);
+      setMismatchCleanupPending(false);
+      setOperatorId(null);
+      setOperatorName("");
+      setSimValidUntil("");
+      setFingerPosition("RIGHT_THUMB");
+      requestIdRef.current = null;
+      window.sessionStorage.removeItem("atom_batch_request_id");
+      await refreshDevice(client);
+      setNotice("Cleanup berhasil. Seluruh sesi dibatalkan dan Start Enrollment sudah aktif kembali.");
+      setNoticeKind("success");
+    } catch (error) {
+      setNotice("Cleanup masih belum terverifikasi: " + (error instanceof Error ? error.message : "unknown"));
+      setNoticeKind("error");
+      appendLog("MISMATCH CLEANUP RETRY FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -781,7 +832,12 @@ export default function App() {
                 Cancel Enrollment
               </button>
             )}
-            {enrollmentStarted && temporarySlots.length > 0 && verifiedFingerCount < 2 && !savedEnrollment && (
+            {mismatchCleanupPending && (
+              <button className="button secondary" onClick={() => void retryMismatchCleanup()} disabled={!connected || busy}>
+                {busy ? "Cleaning..." : "Retry failed-session cleanup"}
+              </button>
+            )}
+            {enrollmentStarted && temporarySlots.length > 0 && verifiedFingerCount < 2 && !savedEnrollment && !mismatchCleanupPending && (
               <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || temporarySlots.length === 0}>
                 {busy ? "Recovering..." : "Recover temporary templates"}
               </button>
