@@ -14,7 +14,7 @@ This directory is reserved for distributable firmware binaries and the release h
 
 | 2026-12-15 | Tuning workspace | Copied the React dashboard and Node.js API into `release/src/1.0.0/apps/` so the versioned workspace contains the complete software stack. | GitHub tree snapshot committed |
 | 2026-12-15 | Guided enrollment workflow | Added React start/metadata/capture/save flow, firmware OLED prompt states, blue breathing and purple touch feedback, temporary slot allocation from slot 3, and guarded post-database sensor deletion with empty-slot verification. | Source changes committed; build, hardware and database regression pending |
-| 2026-12-15 | Recovery safety | Preserve the prepared temporary slot across USB detach/reconnect while ESP32 remains powered; preserve database-confirmed cleanup retry in dashboard state while app remains open. | Static source review only; power-cycle recovery not implemented |
+| 2026-12-15 | Recovery safety | Persist only the temporary slot marker in ESP32 NVS before sensor storage; restore the marker after reboot; preserve slot state across USB reconnect; block cancel while cleanup is pending; preserve database-confirmed cleanup retry in dashboard state while app remains open. | Source changes committed; build and power-cycle hardware test pending |
 
 | Date | Type | Description | Verification |
 | --- | --- | --- | --- |
