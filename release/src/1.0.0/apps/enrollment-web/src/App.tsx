@@ -72,11 +72,14 @@ export default function App() {
     const recoveredSlots = pending.data.slots ?? (pending.data.pending && pending.data.slot >= 3 ? [pending.data.slot] : []);
     setTemporarySlots(recoveredSlots);
     setTemporaryRecoveryPending(recoveredSlots.length > 0);
+    if (recoveredSlots.length > 0) setEnrollmentStarted(true);
     if (pending.data.prepared && pending.data.slot >= 3) {
       setPreparedSlot(pending.data.slot);
       setEnrollmentStarted(true);
       setCaptureComplete(false);
       setFingerPosition(recoveredSlots.length > 0 ? "LEFT_THUMB" : "RIGHT_THUMB");
+    } else {
+      setPreparedSlot(null);
     }
 
     const slotResults: SlotState[] = [];
@@ -558,14 +561,15 @@ export default function App() {
   }, [appendLog, disconnect]);
 
   useEffect(() => () => {
-    if (templateRef.current) templateRef.current.bytes.fill(0);
+    for (const template of Object.values(templateRef.current)) template?.bytes.fill(0);
     void clientRef.current?.disconnect();
   }, []);
 
   const canStartEnrollment = connected && sessionReady && !busy && !enrollmentStarted && !successCooldown;
-  const canCapture = connected && sessionReady && enrollmentStarted && !busy &&
-    Boolean(operatorName.trim()) && Boolean(simValidUntil) && !captureComplete;
-  const canSaveEnrollment = Boolean((templateRef.current && verified) || savedEnrollment) && !busy;
+  const verifiedFingerCount = Number(Boolean(verified.RIGHT_THUMB)) + Number(Boolean(verified.LEFT_THUMB));
+  const canCapture = connected && sessionReady && enrollmentStarted && !busy && Boolean(preparedSlot) &&
+    Boolean(operatorName.trim()) && Boolean(simValidUntil) && !captureComplete && !verified[fingerPosition];
+  const canSaveEnrollment = Boolean(verified.RIGHT_THUMB && verified.LEFT_THUMB) || Boolean(savedEnrollment);
 
   return (
     <main className="app-shell">
@@ -674,11 +678,11 @@ export default function App() {
               {enrollmentStarted ? "SESSION READY" : "NOT STARTED"}
             </span>
           </div>
-          <p className="panel-description">Daftarkan kedua jempol secara berurutan. Keduanya memiliki hak autentikasi yang sama dan terhubung ke satu operator. Setiap template disimpan terpisah lalu temporary slot R503 dibersihkan dan diverifikasi kosong.</p>
+          <p className="panel-description">Satu kali Start Enrollment untuk merekam jempol kanan dan kiri. Kedua template ditahan sementara di memori, lalu disimpan sekaligus dalam satu transaksi database.</p>
           <div className="integrity-grid">
             <div><span>Finger step</span><strong>{fingerPosition === "RIGHT_THUMB" ? "1 / 2 · RIGHT" : "2 / 2 · LEFT"}</strong></div>
             <div><span>Operator record</span><strong>{operatorId ? "ID " + operatorId : "New operator"}</strong></div>
-            <div><span>Enrollment</span><strong>{savedEnrollment?.operator.enrollment_status === "complete" ? "DB COMPLETE · CLEANUP" : operatorId ? "PARTIAL · 1 / 2" : "NOT SAVED"}</strong></div>
+            <div><span>Enrollment</span><strong>{savedEnrollment?.operator.enrollment_status === "complete" ? "DB COMPLETE · CLEANUP" : verifiedFingerCount + " / 2 CAPTURED"}</strong></div>
           </div>
           <div className="button-row">
             <button className="button primary" onClick={() => void startEnrollment()} disabled={!canStartEnrollment}>
@@ -693,7 +697,7 @@ export default function App() {
               </button>
             )}
           </div>
-          {enrollmentStarted && captureComplete && !verified && !savedEnrollment && (
+          {enrollmentStarted && temporarySlots.length > 0 && verifiedFingerCount < 2 && !savedEnrollment && (
             <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || !preparedSlot}>
               {busy ? "Recovering..." : "Recover temporary template"}
             </button>
@@ -703,16 +707,21 @@ export default function App() {
             <div><span>Template size</span><strong>1536 <small>bytes</small></strong></div>
             <div><span>Capture</span><strong>{captureComplete ? "MATCHED" : fingerPosition + " · 2 CAPTURES"}</strong></div>
           </div>
-          {(verified || savedEnrollment) && (
+          {(verifiedFingerCount > 0 || savedEnrollment) && (
             <div className="verification-result">
-              {verified && <>
-                <div className="verification-title"><span className="check-icon">✓</span> Integrity verified</div>
-                <div className="hash-row"><span>CRC32</span><code>{verified.crc32Hex}</code></div>
-                <div className="hash-row"><span>SHA-256</span><code>{verified.sha256Hex}</code></div>
-              </>}
+              {(["RIGHT_THUMB", "LEFT_THUMB"] as const).map((position) => {
+                const item = verified[position];
+                return item ? (
+                  <div key={position}>
+                    <div className="verification-title"><span className="check-icon">✓</span> {position.replace("_", " ")} · Integrity verified</div>
+                    <div className="hash-row"><span>CRC32</span><code>{item.crc32Hex}</code></div>
+                    <div className="hash-row"><span>SHA-256</span><code>{item.sha256Hex}</code></div>
+                  </div>
+                ) : null;
+              })}
               {savedEnrollment ? (
                 <>
-                  <div className="metadata-note">Database confirmed · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
+                  <div className="metadata-note">Database confirmed · Operator ID {savedEnrollment.operator.id} · Templates {savedEnrollment.templates.map((item) => item.id).join(", ")}</div>
                   <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy || !connected}>
                     {busy ? "Cleaning sensor..." : "Retry sensor cleanup"}
                   </button>
@@ -734,7 +743,7 @@ export default function App() {
             </div>
             <span className="optional-tag">LOCAL FORM</span>
           </div>
-          <p className="panel-description">Isi metadata saat enrollment jempol kanan. Setelah jempol kanan tersimpan, metadata dikunci dan digunakan kembali untuk pendaftaran jempol kiri pada operator yang sama.</p>
+          <p className="panel-description">Isi metadata satu kali sebelum perekaman. Data operator dan kedua jempol akan disimpan bersama saat Save Enrollment ditekan.</p>
           <div className="form-grid">
             <label className="full-field">
               <span>Operator name</span>
