@@ -55,6 +55,7 @@ void addCapabilities(JsonObject data) {
   commands.add("ENROLL_CAPTURE_FIRST");
   commands.add("ENROLL_CAPTURE_SECOND");
   commands.add("ENROLL_COMMIT");
+  commands.add("ENROLL_DELETE_TEMPORARY");
   commands.add("EXPORT_TEMPLATE");
   commands.add("READ_TEMPLATE_CHUNK");
   commands.add("END_TEMPLATE_EXPORT");
@@ -74,12 +75,14 @@ void addCapabilities(JsonObject data) {
   features.add("fingerprint_image_capture");
   features.add("fingerprint_image_conversion");
   features.add("fingerprint_template_enrollment");
+  features.add("temporary_template_cleanup");
   features.add("fingerprint_template_export");
   features.add("chunked_usb_transfer");
 
   data["fingerprint_template_read"] = true;
   data["fingerprint_template_write"] = false;
-  data["fingerprint_template_delete"] = false;
+  data["fingerprint_template_delete"] = true;
+  data["fingerprint_template_delete_scope"] = "temporary_enrollment_slot_only";
   data["template_slot_status_read"] = true;
   data["template_slot_allocation_read"] = true;
   data["enrollment_preparation"] = true;
