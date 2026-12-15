@@ -216,28 +216,57 @@ export default function App() {
   };
 
   const handleFingerprintMismatch = async (client: EnrollmentSerialClient) => {
-    appendLog("FINGERPRINT MISMATCH · " + fingerPosition);
-    setNotice("Fingerprint " + fingerPosition.replace("_", " ").toLowerCase() + " tidak cocok. Ulangi jari yang sama.");
+    const failedPosition = fingerPosition;
+    appendLog("BATCH ENROLLMENT FAILED · FINGERPRINTS_DO_NOT_MATCH · " + failedPosition);
+    setNotice("ENROLLMENT FAILED — kedua capture tidak cocok. Membatalkan seluruh sesi dan membersihkan semua temporary template...");
     setNoticeKind("error");
-    await new Promise((resolve) => window.setTimeout(resolve, 3200));
+
+    // Let the device's failure screen remain visible briefly before returning it to ready.
+    await new Promise((resolve) => window.setTimeout(resolve, 2200));
+
     try {
-      await refreshDevice(client);
-      const prepare = await client.sendCommand<{ prepared: boolean; slot: number; persistent: boolean }>("ENROLL_PREPARE");
-      if (!prepare.data.prepared || prepare.data.persistent !== false || prepare.data.slot < 3) {
-        throw new Error("Tidak dapat menyiapkan slot temporary untuk pengulangan.");
+      await client.sendCommand("ENROLL_CANCEL");
+      const slotsToDelete = [...new Set([
+        ...temporarySlots,
+        ...Object.values(templateRef.current).map((template) => template?.metadata.slot ?? 0),
+        preparedSlot ?? 0
+      ])].filter((slot) => slot >= 3).sort((a, b) => b - a);
+
+      for (const slot of slotsToDelete) {
+        const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
+          "ENROLL_DELETE_TEMPORARY", { slot }, 10000
+        );
+        if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
+          throw new Error("Temporary slot " + slot + " belum dapat diverifikasi kosong.");
+        }
+        appendLog("MISMATCH CLEANUP PASS · temporary slot " + slot + " verified empty");
       }
-      setPreparedSlot(prepare.data.slot);
-      setEnrollmentStarted(true);
-      setCaptureComplete(false);
-      setNotice("Tahap " + fingerPosition.replace("_", " ").toLowerCase() + " siap diulang. Hasil jari sebelumnya tetap dipertahankan.");
-      setNoticeKind("info");
-    } catch (error) {
+
+      await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
+      clearTemplate();
+      setTemporarySlots([]);
+      setEnrollmentStarted(false);
       setPreparedSlot(null);
       setCaptureComplete(false);
-      setNotice(error instanceof Error ? error.message : "Gagal menyiapkan ulang tahap fingerprint.");
+      setSavedEnrollment(null);
+      setOperatorId(null);
+      setOperatorName("");
+      setSimValidUntil("");
+      setFingerPosition("RIGHT_THUMB");
+      requestIdRef.current = null;
+      window.sessionStorage.removeItem("atom_batch_request_id");
+      await refreshDevice(client);
+      setNotice("Enrollment failed. Seluruh sesi dibatalkan, temporary template telah dibersihkan. Silakan mulai enrollment baru.");
       setNoticeKind("error");
+      appendLog("BATCH SESSION RESET · all temporary slots verified empty · ready for new enrollment");
+    } catch (error) {
+      // Never enable a new session while a sensor slot may still contain a temporary template.
+      setNotice("Enrollment gagal dan sesi dibatalkan, tetapi cleanup belum tuntas: " +
+        (error instanceof Error ? error.message : "unknown error") +
+        ". Gunakan Recover temporary templates untuk memeriksa dan menyelesaikan cleanup.");
+      setNoticeKind("error");
+      appendLog("MISMATCH CLEANUP INCOMPLETE · " + (error instanceof Error ? error.message : "unknown"));
     }
-    appendLog("CURRENT FINGER RESET · previously captured finger buffers preserved");
   };
 
   const runGuidedCapture = async () => {
@@ -752,15 +781,15 @@ export default function App() {
                 Cancel Enrollment
               </button>
             )}
+            {enrollmentStarted && temporarySlots.length > 0 && verifiedFingerCount < 2 && !savedEnrollment && (
+              <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || temporarySlots.length === 0}>
+                {busy ? "Recovering..." : "Recover temporary templates"}
+              </button>
+            )}
           </div>
           {enrollmentStarted && verified.RIGHT_THUMB && !preparedSlot && !verified.LEFT_THUMB && !savedEnrollment && (
             <button className="button secondary" onClick={() => void prepareLeftThumb()} disabled={busy || !connected}>
               {busy ? "Preparing..." : "Continue to Left Thumb"}
-            </button>
-          )}
-          {enrollmentStarted && temporarySlots.length > 0 && verifiedFingerCount < 2 && !savedEnrollment && (
-            <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || temporarySlots.length === 0}>
-              {busy ? "Recovering..." : "Recover temporary templates"}
             </button>
           )}
           <div className="integrity-grid">
