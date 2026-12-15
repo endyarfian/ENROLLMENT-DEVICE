@@ -218,6 +218,17 @@ void wakeR503LedFeedback(Adafruit_Fingerprint &finger) {
   startIdleColor(finger, millis(), true);
 }
 
+void showR503LedFailure(Adafruit_Fingerprint &finger, uint32_t now) {
+  if (!initialized) return;
+  enrollmentMode = false;
+  successHold = false;
+  setAura(finger, FINGERPRINT_LED_FLASHING, FEEDBACK_LED_SPEED, COLOR_RED,
+          LED_FLASH_COUNT);
+  touchLedActive = false;
+  transientFeedbackActive = true;
+  transientFeedbackUntil = now + 3000UL;
+}
+
 void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
                        bool cancelled, uint32_t now) {
   if (!initialized) return;

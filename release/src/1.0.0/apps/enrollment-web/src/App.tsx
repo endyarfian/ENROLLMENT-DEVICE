@@ -227,8 +227,30 @@ export default function App() {
       if (removeSecondPrompt.status !== "ok") throw new Error("Could not show second finger-removal prompt.");
       await waitForFingerState(client, false);
 
-      const commit = await client.sendCommand<{ stored: boolean; slot: number; temporary: boolean }>("ENROLL_COMMIT");
-      if (commit.status !== "ok" || !commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
+      const commit = await client.sendCommand<{ stored?: boolean; slot?: number; temporary?: boolean; code?: string; sensor_code?: number }>("ENROLL_COMMIT");
+      if (commit.status !== "ok") {
+        const errorCode = String((commit.data as Record<string, unknown>).code ?? "");
+        if (errorCode === "FINGERPRINTS_DO_NOT_MATCH") {
+          appendLog("FINGERPRINT MISMATCH · R503 reported that the two captures do not match");
+          setNotice("Fingerprint tidak cocok. Enrollment akan dibatalkan...");
+          setNoticeKind("error");
+          await new Promise((resolve) => window.setTimeout(resolve, 3200));
+          clearTemplate();
+          setEnrollmentStarted(false);
+          setPreparedSlot(null);
+          setCaptureComplete(false);
+          setTemporaryRecoveryPending(false);
+          setOperatorName("");
+          setSimValidUntil("");
+          setNotice("Fingerprint tidak cocok. Enrollment dibatalkan. Silakan mulai dari awal.");
+          setNoticeKind("error");
+          appendLog("ENROLLMENT AUTO-CANCELLED · preparation and capture state reset");
+          await refreshDevice(client);
+          return;
+        }
+        throw new Error("Temporary fingerprint template commit failed: " + errorCode);
+      }
+      if (!commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
         throw new Error("Temporary fingerprint template was not committed safely.");
       }
       setCaptureComplete(true);

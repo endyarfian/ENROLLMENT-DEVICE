@@ -57,47 +57,32 @@ constexpr uint8_t R503_FAILURES_BEFORE_RECOVERY = 3;
 uint8_t consecutiveR503Failures = 0;
 
 enum class DisplayScene : uint8_t { IDLE_STATUS, IDLE_ANIMATION, ENROLLMENT };
-enum class TouchMood : uint8_t { NONE, AFFECTION, ANGRY };
 struct EmojiAnimation { const uint8_t *const *frames; uint8_t frameCount; };
 
 DisplayScene displayScene = DisplayScene::IDLE_STATUS;
-TouchMood touchMood = TouchMood::NONE;
 EmojiAnimation activeAnimation = {nullptr, 0};
 uint8_t animationFrameIndex = 0;
 uint32_t lastAnimationFrameAt = 0;
 uint32_t lastActivityAt = 0;
-uint32_t touchReactionUntil = 0;
-uint32_t touchTimes[5] = {0, 0, 0, 0, 0};
-uint8_t touchTimeIndex = 0;
-bool touchReactionActive = false;
 bool enrollmentUiActive = false;
 bool successScreenActive = false;
 uint32_t successScreenStartedAt = 0;
 bool displaySleeping = false;
 bool lastUsbConnected = false;
 bool suppressTouchReactionUntilLift = false;
-bool touchPressActive = false;
-bool longTouchHandled = false;
-uint32_t touchPressedAt = 0;
-constexpr uint32_t SHORT_TOUCH_MAX_MS = 500;
-constexpr uint32_t LONG_TOUCH_MIN_MS = 1000;
+bool fingerprintMismatchSequenceActive = false;
+bool fingerprintMismatchFailedScreenShown = false;
+uint32_t fingerprintMismatchStartedAt = 0;
 
 const EmojiAnimation IDLE_EMOJIS[] = {
-  {emojiEvilFrames, emojiEvilFrameCount}, {emojiGiggleFrames, emojiGiggleFrameCount},
-  {emojiLaughingFrames, emojiLaughingFrameCount}, {emojiScaredFrames, emojiScaredFrameCount},
-  {emojiSickFrames, emojiSickFrameCount}, {emojiSleepyFrames, emojiSleepyFrameCount},
-  {emojiSmileFrames, emojiSmileFrameCount}, {emojiSneezeFrames, emojiSneezeFrameCount},
+  {emojiHappyFrames, emojiHappyFrameCount}, {emojiSmileFrames, emojiSmileFrameCount},
+  {emojiGiggleFrames, emojiGiggleFrameCount}, {emojiLoveFrames, emojiLoveFrameCount},
+  {emojiAdoreFrames, emojiAdoreFrameCount}, {emojiAngryFrames, emojiAngryFrameCount},
+  {emojiFuriousFrames, emojiFuriousFrameCount}, {emojiIrritatedFrames, emojiIrritatedFrameCount},
+  {emojiEvilFrames, emojiEvilFrameCount}, {emojiLaughingFrames, emojiLaughingFrameCount},
+  {emojiScaredFrames, emojiScaredFrameCount}, {emojiSickFrames, emojiSickFrameCount},
+  {emojiSleepyFrames, emojiSleepyFrameCount}, {emojiSneezeFrames, emojiSneezeFrameCount},
   {emojiSquintFrames, emojiSquintFrameCount}, {emojiWeepingFrames, emojiWeepingFrameCount}
-};
-const EmojiAnimation AFFECTION_EMOJIS[] = {
-  {emojiLoveFrames, emojiLoveFrameCount},
-  {emojiAdoreFrames, emojiAdoreFrameCount},
-  {emojiHappyFrames, emojiHappyFrameCount}
-};
-const EmojiAnimation ANGRY_EMOJIS[] = {
-  {emojiAngryFrames, emojiAngryFrameCount},
-  {emojiFuriousFrames, emojiFuriousFrameCount},
-  {emojiIrritatedFrames, emojiIrritatedFrameCount}
 };
 
 
@@ -165,7 +150,6 @@ void drawIdleStatus() {
   drawCenteredText(deviceStatus.sensorReady ? "sensor : ready" : "sensor : error", 50);
   oled.display();
   displayScene = DisplayScene::IDLE_STATUS;
-  touchReactionActive = false;
 }
 
 void drawActiveEmojiFrame() {
@@ -192,66 +176,23 @@ void selectRandomEmoji(const EmojiAnimation *pool, size_t count) {
   selectEmoji(pool[selected]);
 }
 
-void startTouchReaction(uint32_t now) {
-  uint8_t recentTouches = 0;
-  for (uint8_t i = 0; i < 5; ++i) {
-    if (touchTimes[i] != 0 && now - touchTimes[i] <= 10000UL) ++recentTouches;
-  }
-  touchReactionActive = true;
-  touchReactionUntil = now + 3500UL;
-  if (recentTouches >= 5) {
-    touchMood = TouchMood::ANGRY;
-    selectRandomEmoji(ANGRY_EMOJIS, sizeof(ANGRY_EMOJIS) / sizeof(ANGRY_EMOJIS[0]));
-  } else {
-    touchMood = TouchMood::AFFECTION;
-    selectRandomEmoji(AFFECTION_EMOJIS, sizeof(AFFECTION_EMOJIS) / sizeof(AFFECTION_EMOJIS[0]));
-  }
-}
-
 void wakeIdleDisplay(bool touchWake);
 
 void beginIdleTouch(uint32_t now) {
   lastActivityAt = now;
   if (displaySleeping) { wakeIdleDisplay(true); return; }
-  if (suppressTouchReactionUntilLift || enrollmentUiActive || successScreenActive) return;
-  touchPressActive = true;
-  touchPressedAt = now;
-  longTouchHandled = false;
+  if (suppressTouchReactionUntilLift || enrollmentUiActive || successScreenActive ||
+      fingerprintMismatchSequenceActive) return;
+  if (displayScene == DisplayScene::IDLE_ANIMATION) drawIdleStatus();
 }
 
 void finishIdleTouch(uint32_t now) {
   if (suppressTouchReactionUntilLift) {
     suppressTouchReactionUntilLift = false;
-    touchPressActive = false;
-    longTouchHandled = false;
     lastActivityAt = now;
     return;
   }
-  if (!touchPressActive) return;
-  const uint32_t heldMs = now - touchPressedAt;
-  touchPressActive = false;
   lastActivityAt = now;
-  if (enrollmentUiActive || successScreenActive) return;
-  if (!longTouchHandled && heldMs < SHORT_TOUCH_MAX_MS) {
-    touchTimes[touchTimeIndex] = now == 0 ? 1 : now;
-    touchTimeIndex = static_cast<uint8_t>((touchTimeIndex + 1U) % 5U);
-    startTouchReaction(now);
-  } else if (!longTouchHandled) {
-    touchReactionActive = false;
-    touchMood = TouchMood::NONE;
-    drawIdleStatus();
-  }
-  longTouchHandled = false;
-}
-
-void serviceTouchHold(uint32_t now) {
-  if (!touchPressActive || longTouchHandled || suppressTouchReactionUntilLift ||
-      enrollmentUiActive || successScreenActive) return;
-  if (now - touchPressedAt < LONG_TOUCH_MIN_MS) return;
-  longTouchHandled = true;
-  touchReactionActive = false;
-  touchMood = TouchMood::NONE;
-  drawIdleStatus();
 }
 
 void wakeIdleDisplay(bool touchWake = false) {
@@ -276,7 +217,6 @@ void enterIdleSleep() {
   }
   AtomicProtocol::sleepR503LedFeedback(finger);
   displaySleeping = true;
-  touchReactionActive = false;
   displayScene = DisplayScene::IDLE_STATUS;
 }
 
@@ -297,13 +237,7 @@ void serviceEmojiAnimation(uint32_t now) {
     drawActiveEmojiFrame();
     return;
   }
-  if (touchMood == TouchMood::ANGRY) {
-    selectRandomEmoji(ANGRY_EMOJIS, sizeof(ANGRY_EMOJIS) / sizeof(ANGRY_EMOJIS[0]));
-  } else if (touchMood == TouchMood::AFFECTION) {
-    selectRandomEmoji(AFFECTION_EMOJIS, sizeof(AFFECTION_EMOJIS) / sizeof(AFFECTION_EMOJIS[0]));
-  } else {
-    selectRandomEmoji(IDLE_EMOJIS, sizeof(IDLE_EMOJIS) / sizeof(IDLE_EMOJIS[0]));
-  }
+  selectRandomEmoji(IDLE_EMOJIS, sizeof(IDLE_EMOJIS) / sizeof(IDLE_EMOJIS[0]));
 }
 
 void serviceIdleUi(uint32_t now) {
@@ -311,24 +245,17 @@ void serviceIdleUi(uint32_t now) {
   if (usbConnected != lastUsbConnected) {
     lastUsbConnected = usbConnected;
     if (!displaySleeping && displayScene == DisplayScene::IDLE_STATUS &&
-        !enrollmentUiActive && !successScreenActive) drawIdleStatus();
+        !enrollmentUiActive && !successScreenActive &&
+        !fingerprintMismatchSequenceActive) drawIdleStatus();
   }
-  if (displaySleeping || enrollmentUiActive || successScreenActive) return;
-
-  serviceTouchHold(now);
-  if (touchReactionActive && static_cast<int32_t>(now - touchReactionUntil) >= 0) {
-    touchReactionActive = false;
-    touchMood = TouchMood::NONE;
-    drawIdleStatus();
-  }
+  if (displaySleeping || enrollmentUiActive || successScreenActive ||
+      fingerprintMismatchSequenceActive) return;
   if (!deviceStatus.fingerPresent && now - lastActivityAt >= 120000UL) {
     enterIdleSleep();
     return;
   }
-  if (!touchReactionActive && now - lastActivityAt >= 30000UL &&
-      displayScene == DisplayScene::IDLE_STATUS) {
-    selectEmoji({emojiHappyFrames, emojiHappyFrameCount});
-    touchMood = TouchMood::NONE;
+  if (now - lastActivityAt >= 30000UL && displayScene == DisplayScene::IDLE_STATUS) {
+    selectRandomEmoji(IDLE_EMOJIS, sizeof(IDLE_EMOJIS) / sizeof(IDLE_EMOJIS[0]));
   }
   serviceEmojiAnimation(now);
 }
@@ -374,6 +301,10 @@ void drawEnrollmentScreen(const char *state) {
     line2 = "FINGER";
   } else if (strcmp(state, "success") == 0) {
     line1 = "ENROLLMENT SUCCESS";
+  } else if (strcmp(state, "finger_not_match") == 0) {
+    line1 = "FINGER NOT MATCH";
+  } else if (strcmp(state, "failed") == 0) {
+    line1 = "ENROLLMENT FAILED";
   } else {
     line1 = "A.T.O.M. READY";
   }
@@ -391,6 +322,27 @@ void drawEnrollmentScreen(const char *state) {
   oled.display();
 }
 
+bool responseHasErrorCode(const String &line, const char *expectedCode) {
+  JsonDocument response;
+  if (deserializeJson(response, line) != DeserializationError::Ok) return false;
+  return response["type"] == "response" && response["status"] == "error" &&
+         response["data"]["code"] == expectedCode;
+}
+
+void serviceFingerprintMismatchSequence(uint32_t now) {
+  if (!fingerprintMismatchSequenceActive) return;
+  const uint32_t elapsed = now - fingerprintMismatchStartedAt;
+  if (elapsed >= 2000UL && !fingerprintMismatchFailedScreenShown) {
+    fingerprintMismatchFailedScreenShown = true;
+    drawEnrollmentScreen("failed");
+  }
+  if (elapsed < 3000UL) return;
+  fingerprintMismatchSequenceActive = false;
+  enrollmentUiActive = false;
+  AtomicProtocol::setR503EnrollmentMode(finger, false);
+  drawIdleStatus();
+}
+
 bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
   JsonDocument request;
   if (deserializeJson(request, line) != DeserializationError::Ok ||
@@ -405,6 +357,10 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
   }
   if (!session.isActive()) {
     emitError("SESSION_NOT_READY", line);
+    return true;
+  }
+  if (fingerprintMismatchSequenceActive) {
+    emitError("ENROLLMENT_FAILURE_ACTIVE", line);
     return true;
   }
   const bool valid = strcmp(state, "started") == 0 ||
@@ -523,8 +479,7 @@ void processReceivedLine(const String &line) {
   if (requestCommandIs(line, "ENROLL_PREPARE") && responseIsSuccessful(response)) {
     enrollmentUiActive = true;
     successScreenActive = false;
-    touchReactionActive = false;
-    AtomicProtocol::setR503EnrollmentMode(finger, true);
+      AtomicProtocol::setR503EnrollmentMode(finger, true);
     drawEnrollmentScreen("started");
   }
 
@@ -532,6 +487,19 @@ void processReceivedLine(const String &line) {
     // Keep the prepared slot reservation alive until the database confirms
     // persistence and ENROLL_DELETE_TEMPORARY verifies sensor-side cleanup.
     AtomicProtocol::resetFingerprintCapture();
+  }
+  if (requestCommandIs(line, "ENROLL_COMMIT") &&
+      responseHasErrorCode(response, "FINGERPRINTS_DO_NOT_MATCH")) {
+    // createModel() failed before temporary persistence. Reset only volatile state.
+    AtomicProtocol::resetFingerprintCapture();
+    AtomicProtocol::resetEnrollmentPreparation();
+    enrollmentUiActive = true;
+    successScreenActive = false;
+    fingerprintMismatchSequenceActive = true;
+    fingerprintMismatchFailedScreenShown = false;
+    fingerprintMismatchStartedAt = millis();
+    drawEnrollmentScreen("finger_not_match");
+    AtomicProtocol::showR503LedFailure(finger, millis());
   }
   if (requestCommandIs(line, "ENROLL_DELETE_TEMPORARY") && responseIsSuccessful(response)) {
     AtomicProtocol::resetFingerprintCapture();
@@ -708,8 +676,6 @@ void pollFingerPresence() {
   else if (!currentPresent && suppressTouchReactionUntilLift) {
     // Clear wake suppression even if the first post-wake image poll missed the held finger.
     suppressTouchReactionUntilLift = false;
-    touchPressActive = false;
-    longTouchHandled = false;
     lastActivityAt = now;
   }
   AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
@@ -737,6 +703,7 @@ void loop() {
   pollFingerPresence();
   const uint32_t now = millis();
   serviceSuccessScreenTimeout(now);
+  serviceFingerprintMismatchSequence(now);
   serviceIdleUi(now);
   events.serviceFingerEvents(session.isActive());
   delay(2);

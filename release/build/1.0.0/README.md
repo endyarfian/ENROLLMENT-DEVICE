@@ -80,3 +80,10 @@ Add each accepted tuning, improvement, and bug fix here. Keep entries specific a
 | 2026-12-15 | Idle emoji sequence | Happy is the first animation after 30 s idle, followed by random evil, giggle, laughing, scared, sick, sleepy, smile, sneeze, squint and weeping at 10 FPS. Added runtime PROGMEM headers. | Source committed; PlatformIO CI pending |
 
 No firmware has been uploaded to the ESP32-C3. No persistent R503 template operation was performed. Root default environment remains p6.
+
+
+## 2026-12-15 — Idle emoji and fingerprint mismatch tuning
+- Removed touch-driven emoji reactions. All 16 runtime emoji assets are selected randomly during idle; one touch immediately restores the idle status screen. Sleep/wake behavior is retained.
+- Added dedicated FINGERPRINTS_DO_NOT_MATCH handling: “FINGER NOT MATCH” for 2 seconds, “ENROLLMENT FAILED” for 1 second, and R503 red flashing for 3 seconds.
+- On this pre-store mismatch, firmware resets volatile capture/preparation state; dashboard clears operator metadata and requires a fresh enrollment start. No sensor template deletion is attempted because createModel() failed before a temporary model was written.
+- Build and hardware verification are pending.
