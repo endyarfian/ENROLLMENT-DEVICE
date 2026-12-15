@@ -6,8 +6,8 @@
 - Firmware source identity: `1.0.0-dev`.
 - Source workspace: [`release/src/1.0.0/`](../../src/1.0.0/).
 - Accepted functional baseline: P8.8 two-finger batch enrollment, user-confirmed stable.
-- Latest main commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
-- Latest CI: [run #63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721), SUCCESS.
+- P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+- Latest CI: [run #64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344), SUCCESS.
 - Firmware binary is available as a GitHub Actions artifact; it has not been copied into this directory and has not been uploaded to physical hardware.
 
 This directory stores release notes/build records and, when intentionally staged, distributable firmware binaries. Never create a placeholder or claim a binary exists locally when it does not.
