@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EnrollmentSerialClient, type DeviceIdentity, type ProtocolEvent } from "./lib/protocol";
 import { exportStoredTemplate, type VerifiedTemplate } from "./lib/templateExport";
-import { createEnrollment, encodeTemplateBase64, type CreateEnrollmentResult } from "./lib/api";
+import { createBatchEnrollment, encodeTemplateBase64, type BatchEnrollmentResult } from "./lib/api";
 
 type SlotState = { slot: number; occupied: boolean };
 type LogEntry = { id: number; time: string; message: string };
 
 export default function App() {
   const clientRef = useRef<EnrollmentSerialClient | null>(null);
-  const templateRef = useRef<VerifiedTemplate | null>(null);
+  const templateRef = useRef<Partial<Record<"RIGHT_THUMB" | "LEFT_THUMB", VerifiedTemplate>>>({});
+  const requestIdRef = useRef<string | null>(null);
   const logSequence = useRef(0);
 
   const [connected, setConnected] = useState(false);
@@ -23,8 +24,9 @@ export default function App() {
   const [simValidUntil, setSimValidUntil] = useState("");
   const [operatorId, setOperatorId] = useState<string | null>(null);
   const [fingerPosition, setFingerPosition] = useState<"RIGHT_THUMB" | "LEFT_THUMB">("RIGHT_THUMB");
-  const [verified, setVerified] = useState<Omit<VerifiedTemplate, "bytes"> | null>(null);
-  const [savedEnrollment, setSavedEnrollment] = useState<CreateEnrollmentResult | null>(null);
+  const [verified, setVerified] = useState<Partial<Record<"RIGHT_THUMB" | "LEFT_THUMB", Omit<VerifiedTemplate, "bytes">>>>({});
+  const [savedEnrollment, setSavedEnrollment] = useState<BatchEnrollmentResult | null>(null);
+  const [temporarySlots, setTemporarySlots] = useState<number[]>([]);
   const [enrollmentStarted, setEnrollmentStarted] = useState(false);
   const [successCooldown, setSuccessCooldown] = useState(false);
   const [preparedSlot, setPreparedSlot] = useState<number | null>(null);
@@ -44,9 +46,9 @@ export default function App() {
   }, []);
 
   const clearTemplate = useCallback((preserveDatabaseConfirmation = false) => {
-    if (templateRef.current) templateRef.current.bytes.fill(0);
-    templateRef.current = null;
-    setVerified(null);
+    for (const template of Object.values(templateRef.current)) template?.bytes.fill(0);
+    templateRef.current = {};
+    setVerified({});
     if (!preserveDatabaseConfirmation) setSavedEnrollment(null);
   }, []);
 
@@ -66,12 +68,15 @@ export default function App() {
     );
     setNextSlot(next.data.available ? next.data.slot : null);
 
-    const pending = await client.sendCommand<{ pending: boolean; prepared: boolean; slot: number }>("GET_TEMPORARY_STATE");
-    setTemporaryRecoveryPending(pending.data.pending);
+    const pending = await client.sendCommand<{ pending: boolean; prepared: boolean; slot: number; slots?: number[] }>("GET_TEMPORARY_STATE");
+    const recoveredSlots = pending.data.slots ?? (pending.data.pending && pending.data.slot >= 3 ? [pending.data.slot] : []);
+    setTemporarySlots(recoveredSlots);
+    setTemporaryRecoveryPending(recoveredSlots.length > 0);
     if (pending.data.prepared && pending.data.slot >= 3) {
       setPreparedSlot(pending.data.slot);
       setEnrollmentStarted(true);
-      setCaptureComplete(pending.data.pending);
+      setCaptureComplete(false);
+      setFingerPosition(recoveredSlots.length > 0 ? "LEFT_THUMB" : "RIGHT_THUMB");
     }
 
     const slotResults: SlotState[] = [];
@@ -164,13 +169,16 @@ export default function App() {
       if (!response.data.prepared || response.data.persistent !== false || response.data.slot < 3) {
         throw new Error("Perangkat tidak memberikan slot temporary yang aman.");
       }
+      clearTemplate();
+      requestIdRef.current = crypto.randomUUID();
+      setTemporarySlots([]);
+      setFingerPosition("RIGHT_THUMB");
       setPreparedSlot(response.data.slot);
       setTemporaryRecoveryPending(false);
       setSelectedSlot(String(response.data.slot));
       setEnrollmentStarted(true);
       setCaptureComplete(false);
-      clearTemplate();
-      setNotice("Enrollment started. Isi metadata operator sebelum fingerprint capture.");
+      setNotice("Enrollment dimulai. Siapkan jempol kanan terlebih dahulu.");
       setNoticeKind("success");
       appendLog("ENROLLMENT STARTED · temporary slot " + response.data.slot);
     } catch (error) {
