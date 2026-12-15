@@ -23,7 +23,7 @@ The snapshot preserves the existing PlatformIO configuration, including `default
 
 ## Enrollment tuning target
 
-The requested workflow is being implemented in stages:
+The requested guided workflow has an initial implementation in the versioned source. Hardware and end-to-end verification are still pending:
 
 1. Start Enrollment: prepare a temporary enrollment session; R503 LED breathing blue; OLED centered `ENROLLMENT STARTED` with a 32×32 star placeholder.
 2. Enable metadata entry after Start Enrollment; enable Fingerprint Capture only when operator name and SIM validity are present.
@@ -31,9 +31,18 @@ The requested workflow is being implemented in stages:
 4. Lift transition: dashboard `Lift your right thumb from the sensor.`; OLED `Remove your right thumb.` with fingerprint placeholder.
 5. Second capture: dashboard `Place your right thumb again on the sensor.`; OLED `PLACE SAME FINGER` with fingerprint placeholder; touch feedback purple.
 6. Persist the matched template to SQL, then delete only the enrollment's temporary R503 slot and verify that it is empty.
-7. Show `Enrollment success.` / OLED `ENROLLMENT SUCCESS` with a 32×32 success placeholder and blinking blue LED only after database persistence and sensor deletion are both confirmed.
+7. Show `Enrollment success.` / OLED `ENROLLMENT SUCCESS` with a 32×32 success placeholder and hold the blue success blink only after database persistence and sensor deletion are both confirmed.
 
-Icon placeholders are reserved 32×32 pixel regions; no final artwork is embedded.
+Icon placeholders are reserved 32×32 pixel regions; currently rendered as outlined rectangles for later replacement with user artwork.
+
+Current implementation details:
+
+- The React flow prepares a temporary slot, waits for finger-present / finger-removed sensor status, captures the same finger twice, commits the matched model to a temporary sensor slot, exports and verifies it, saves it to SQL, then requests guarded deletion.
+- Temporary allocation begins at slot 3; slots 1 and 2 are excluded from allocation and the delete command refuses slots 1 and 2.
+- `ENROLL_DELETE_TEMPORARY` requires the active prepared slot and a committed temporary model; firmware verifies the index table is empty after `deleteModel()`.
+- USB detach/session reconnect preserves the prepared slot state in RAM to allow a cleanup retry while the ESP32 remains powered.
+- This implementation does not yet persist the temporary-slot recovery marker across an ESP32 power cycle. If power is lost while a temporary model remains stored, automatic cleanup recovery after reboot is not yet implemented.
+- A real build, OLED visual inspection, LED timing verification, and full hardware/database regression are still required.
 
 ## Tuning policy
 
