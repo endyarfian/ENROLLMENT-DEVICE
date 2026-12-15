@@ -39,11 +39,11 @@ export default function App() {
     setLogs((current) => [...current.slice(-79), entry]);
   }, []);
 
-  const clearTemplate = useCallback(() => {
+  const clearTemplate = useCallback((preserveDatabaseConfirmation = false) => {
     if (templateRef.current) templateRef.current.bytes.fill(0);
     templateRef.current = null;
     setVerified(null);
-    setSavedEnrollment(null);
+    if (!preserveDatabaseConfirmation) setSavedEnrollment(null);
   }, []);
 
   const onDeviceEvent = useCallback((event: ProtocolEvent) => {
@@ -80,7 +80,8 @@ export default function App() {
   }, [selectedSlot]);
 
   const disconnect = useCallback(async () => {
-    clearTemplate();
+    // Keep only the database-confirmed cleanup marker; clear biometric bytes.
+    clearTemplate(Boolean(savedEnrollment));
     setSessionReady(false);
     setConnected(false);
     setDevice(null);
@@ -92,7 +93,7 @@ export default function App() {
     if (client) await client.disconnect();
     setNotice("Perangkat terputus. Buffer biometrik di memori browser telah dibersihkan.");
     setNoticeKind("info");
-  }, [clearTemplate]);
+  }, [clearTemplate, savedEnrollment]);
 
   const connect = async () => {
     if (busy) return;
@@ -254,15 +255,20 @@ export default function App() {
     setNoticeKind("success");
   };
   const saveEnrollment = async () => {
-    const template = templateRef.current;
-    if (!template || !verified || busy) return;
-    const slot = template.metadata.slot;
+    if (busy) return;
+    // If SQL already confirmed persistence, never POST the same enrollment again.
     if (savedEnrollment) {
+      const cleanupSlot = preparedSlot ?? templateRef.current?.metadata.slot;
+      if (!cleanupSlot) {
+        setNotice("Database saved, but the temporary slot reference is unavailable. Do not start another enrollment until this is reconciled.");
+        setNoticeKind("error");
+        return;
+      }
       setBusy(true);
       setNotice("Database already confirmed. Verifying sensor cleanup...");
       setNoticeKind("info");
       try {
-        await cleanupTemporaryTemplate(slot);
+        await cleanupTemporaryTemplate(cleanupSlot);
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "Sensor cleanup is still pending.");
         setNoticeKind("error");
@@ -272,6 +278,10 @@ export default function App() {
       }
       return;
     }
+
+    const template = templateRef.current;
+    if (!template || !verified) return;
+    const slot = template.metadata.slot;
     if (!operatorName.trim() || !simValidUntil) {
       setNotice("Isi nama operator dan tanggal berlaku SIM sebelum menyimpan.");
       setNoticeKind("error");
@@ -306,15 +316,13 @@ export default function App() {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Enrollment save or cleanup failed.");
       setNoticeKind("error");
-      appendLog((databaseConfirmed || savedEnrollment ? "SENSOR CLEANUP FAILED · " : "DATABASE SAVE FAILED · ") +
+      appendLog((databaseConfirmed ? "SENSOR CLEANUP FAILED · " : "DATABASE SAVE FAILED · ") +
         (error instanceof Error ? error.message : "unknown"));
     } finally {
       templateBase64 = null;
       setBusy(false);
     }
   };
-
-
 
   useEffect(() => {
     const serial = navigator.serial;
@@ -335,7 +343,7 @@ export default function App() {
   const canStartEnrollment = connected && sessionReady && !busy && !enrollmentStarted;
   const canCapture = connected && sessionReady && enrollmentStarted && !busy &&
     Boolean(operatorName.trim()) && Boolean(simValidUntil) && !captureComplete;
-  const canSaveEnrollment = Boolean(templateRef.current && verified) && !busy;
+  const canSaveEnrollment = Boolean((templateRef.current && verified) || savedEnrollment) && !busy;
 
   return (
     <main className="app-shell">
@@ -458,11 +466,13 @@ export default function App() {
             <div><span>Template size</span><strong>1536 <small>bytes</small></strong></div>
             <div><span>Capture</span><strong>{captureComplete ? "MATCHED" : "2 × SAME FINGER"}</strong></div>
           </div>
-          {verified && (
+          {(verified || savedEnrollment) && (
             <div className="verification-result">
-              <div className="verification-title"><span className="check-icon">✓</span> Integrity verified</div>
-              <div className="hash-row"><span>CRC32</span><code>{verified.crc32Hex}</code></div>
-              <div className="hash-row"><span>SHA-256</span><code>{verified.sha256Hex}</code></div>
+              {verified && <>
+                <div className="verification-title"><span className="check-icon">✓</span> Integrity verified</div>
+                <div className="hash-row"><span>CRC32</span><code>{verified.crc32Hex}</code></div>
+                <div className="hash-row"><span>SHA-256</span><code>{verified.sha256Hex}</code></div>
+              </>}
               {savedEnrollment ? (
                 <>
                   <div className="metadata-note">Database confirmed · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
