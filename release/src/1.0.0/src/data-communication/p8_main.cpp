@@ -270,13 +270,14 @@ void noteDashboardActivity() {
       displayScene == DisplayScene::IDLE_ANIMATION) drawIdleStatus();
 }
 
-void drawEnrollmentScreen(const char *state) {
+void drawEnrollmentScreen(const char *state, const char *fingerPosition = "RIGHT_THUMB") {
   if (!deviceStatus.oledReady) return;
+  const bool isLeftThumb = strcmp(fingerPosition, "LEFT_THUMB") == 0;
+  const char *side = isLeftThumb ? "LEFT" : "RIGHT";
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
-  // Reserved 32x32 artwork area. Replace this outlined placeholder with
-  // the user's 32x32 star/fingerprint/success bitmap in a later asset pass.
+  // Reserved 32x32 artwork area. Bitmap assets will be integrated separately.
   oled.drawRect(48, 2, 32, 32, SSD1306_WHITE);
   const char *line1 = "";
   const char *line2 = "";
@@ -289,13 +290,14 @@ void drawEnrollmentScreen(const char *state) {
   displayScene = DisplayScene::ENROLLMENT;
   if (strcmp(state, "started") == 0) line1 = "ENROLLMENT STARTED";
   else if (strcmp(state, "prompt_first") == 0) {
-    line1 = "PLACE YOUR RIGHT";
+    line1 = isLeftThumb ? "PLACE YOUR LEFT" : "PLACE YOUR RIGHT";
     line2 = "THUMB";
   } else if (strcmp(state, "lift_first") == 0) {
-    line1 = "REMOVE YOUR RIGHT";
+    line1 = isLeftThumb ? "REMOVE YOUR LEFT" : "REMOVE YOUR RIGHT";
     line2 = "THUMB";
   } else if (strcmp(state, "prompt_second") == 0) {
-    line1 = "PLACE SAME FINGER";
+    line1 = isLeftThumb ? "PLACE LEFT THUMB" : "PLACE RIGHT THUMB";
+    line2 = "AGAIN";
   } else if (strcmp(state, "remove_second") == 0) {
     line1 = "REMOVE YOUR";
     line2 = "FINGER";
@@ -351,7 +353,10 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
   const char *id = request["id"].is<const char *>() ? request["id"].as<const char *>() : nullptr;
   const char *state = request["data"]["state"].is<const char *>()
                           ? request["data"]["state"].as<const char *>() : nullptr;
-  if (!id || !state || strlen(id) == 0 || strlen(id) > AtomicProtocol::MAX_COMMAND_ID_LENGTH) {
+  const char *fingerPosition = request["data"]["finger_position"].is<const char *>()
+                          ? request["data"]["finger_position"].as<const char *>() : "RIGHT_THUMB";
+  if (!id || !state || strlen(id) == 0 || strlen(id) > AtomicProtocol::MAX_COMMAND_ID_LENGTH ||
+      (strcmp(fingerPosition, "RIGHT_THUMB") != 0 && strcmp(fingerPosition, "LEFT_THUMB") != 0)) {
     emitError("INVALID_DATA", line);
     return true;
   }
@@ -380,7 +385,7 @@ bool handleEnrollmentUiCommand(const String &line, String &responseLine) {
     AtomicProtocol::setR503EnrollmentMode(finger, false);
     drawIdleStatus();
   } else {
-    drawEnrollmentScreen(state);
+    drawEnrollmentScreen(state, fingerPosition);
   }
   JsonDocument response;
   response["type"] = "response";
