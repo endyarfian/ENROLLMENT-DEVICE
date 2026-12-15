@@ -186,8 +186,9 @@ void processReceivedLine(const String &line) {
     return;
   }
 
-  if (handleEnrollmentUiCommand(line, responseLine)) {
-    if (responseLine.length() > 0) Serial.println(responseLine);
+  String uiResponse;
+  if (handleEnrollmentUiCommand(line, uiResponse)) {
+    if (uiResponse.length() > 0) Serial.println(uiResponse);
     return;
   }
 
