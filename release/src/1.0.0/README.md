@@ -37,12 +37,12 @@ Generated dependency caches, `node_modules`, `.env` and `dist/` output are not s
 From this directory:
 
 ```powershell
-pio run -e 1.0.0
+pio run -e 1_0_0
 ```
 
-The root development workspace retains its own P0–P8 environments. Both root and release PlatformIO configurations keep `default_envs = p6`; always select the release build environment explicitly. The release configuration exposes `1.0.0` as the named release environment and retains `p8` as a development/regression alias.
+The root development workspace retains its own P0–P8 environments. Both root and release PlatformIO configurations keep `default_envs = p6`; always select the release build environment explicitly. The release configuration exposes `1_0_0` as the PlatformIO environment for release version `1.0.0` and retains `p8` as a development/regression alias.
 
-Dashboard and API build commands are documented in each application's README and package scripts. The GitHub Actions release workflow runs `pio run -e 1.0.0`, React production build and API typecheck/build.
+Dashboard and API build commands are documented in each application's README and package scripts. The GitHub Actions release workflow runs `pio run -e 1_0_0`, React production build and API typecheck/build.
 
 ## Baseline and verification
 
