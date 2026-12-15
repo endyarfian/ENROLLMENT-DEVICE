@@ -86,9 +86,9 @@ Both fingers have equal authentication authority. RIGHT_THUMB is only the requir
 
 ## Current CI evidence
 
-Latest main commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
 
-GitHub Actions [run #63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) completed successfully for the exact commit and passed:
+Latest completed GitHub Actions [run #64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344) completed successfully after a documentation-only release workspace update. Run #63 also passed for the source baseline. The verified jobs are:
 - ESP32-C3 P8 PlatformIO build.
 - React dashboard production build.
 - Node.js API typecheck and production build.
