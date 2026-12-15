@@ -797,3 +797,40 @@ React P8.5 integration committed:
 - Source snapshot README records baseline revision `96a22af7d817ffbbc64d9faa30dff559e01f2e34`; firmware identity in source is `1.0.0-dev`, while the versioned workspace folder is `1.0.0` as agreed.
 - Future tuning for this version is to happen in `release/src/1.0.0/`; do not silently modify the root development source. Build output goes to `release/build/1.0.0/` only after build verification.
 - No firmware build, upload, or sensor persistent operation was performed when creating this workspace.
+
+
+---
+
+## 2026-12-15 — A.T.O.M. Enrolment Device 1.0.0 guided workflow tuning
+
+The versioned workspace now contains the complete software stack:
+- `release/src/1.0.0/src/` — ESP32-C3 firmware.
+- `release/src/1.0.0/apps/enrollment-web/` — React dashboard snapshot.
+- `release/src/1.0.0/apps/enrollment-api/` — Node.js API and SQL schema snapshot.
+- `release/build/1.0.0/README.md` — versioned change/build log.
+
+All tuning changes for this task are isolated under `release/src/1.0.0/`; root development source and `platformio.ini` default environment remain unchanged (`default_envs=p6`). No `.bin` has been generated.
+
+### Requested enrollment behavior implemented in source (verification pending)
+1. Start Enrollment calls `ENROLL_PREPARE`; R503 LED enters blue breathing mode and OLED displays centered `ENROLLMENT STARTED` with a 32x32 outlined icon placeholder.
+2. Operator metadata fields become enabled after enrollment starts; Fingerprint Capture is enabled only after name and SIM validity are provided.
+3. Dashboard prompts right-thumb placement; OLED shows `PLACE YOUR RIGHT THUMB` with a 32x32 placeholder. R503 LED turns purple while finger is detected.
+4. After first image capture, dashboard asks user to lift the right thumb; OLED shows `REMOVE YOUR RIGHT THUMB`.
+5. After a detected finger-removal transition, dashboard prompts the same finger again; OLED shows `PLACE SAME FINGER`; touch feedback is purple.
+6. Firmware runs `createModel()` to match the two captures, then stores the model in a temporary R503 slot.
+7. Temporary allocation starts at slot 3; slots 1 and 2 are protected from allocation and deletion.
+8. The dashboard exports and verifies the temporary template, then sends it to the local API. Database failure does not trigger sensor deletion.
+9. After API/database success, dashboard requests `ENROLL_DELETE_TEMPORARY`. Firmware restricts deletion to the committed prepared slot, checks the R503 index table before and after deletion, and reports success only when the slot is verified empty.
+10. Firmware persists only the temporary slot number in ESP32 NVS before attempting sensor storage (no biometric bytes are placed in NVS), restoring pending cleanup metadata after reboot.
+11. Dashboard displays `Enrollment success.`, OLED displays `ENROLLMENT SUCCESS`, and R503 holds blue flashing feedback only after DB persistence and verified sensor cleanup.
+12. If database save succeeds but sensor deletion fails, the dashboard retains the database confirmation and offers cleanup retry without creating a duplicate database row. If USB disconnects after capture, a re-export recovery action is available while the page remains open.
+
+### Important remaining limitations / verification status
+- Source changes are committed, but no PlatformIO firmware build, React production build, browser test, hardware test, OLED/LED visual check, or end-to-end DB regression has yet been run for this tuning revision.
+- Browser-page reload recovery for an outstanding NVS temporary-slot marker is not yet implemented. While the page remains open, USB disconnect/reconnect and device reboot can be reconciled using retained page state.
+- The 32x32 OLED icons are outlined placeholders only; user-provided artwork has not yet been integrated.
+- No firmware upload was performed. Do not upload without fresh explicit approval.
+- No sensor destructive operation or physical fingerprint deletion was performed during source editing; slot deletion is only new firmware logic and requires future explicit hardware test approval.
+- Keep slots 1 and 2 protected, keep `default_envs=p6`, and do not claim release readiness until fresh build + regression evidence exists.
+
+Current source workspace is on GitHub `main`; the release build directory still contains no firmware binary.
