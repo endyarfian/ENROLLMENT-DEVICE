@@ -95,3 +95,57 @@ export function createEnrollment(input: CreateEnrollmentInput): Promise<CreateEn
     body: JSON.stringify(input)
   });
 }
+
+export interface BatchEnrollmentInput {
+  request_id: string;
+  operator: {
+    name: string;
+    sim_valid_until: string;
+  };
+  templates: Array<{
+    finger_position: "RIGHT_THUMB" | "LEFT_THUMB";
+    source: {
+      device_id: string | null;
+      slot: number;
+    };
+    template: {
+      encoding: "base64";
+      format: string;
+      length: number;
+      crc32: string;
+      sha256: string;
+      data: string;
+    };
+  }>;
+}
+
+export interface BatchEnrollmentResult {
+  request_id: string;
+  operator: {
+    id: string;
+    name: string;
+    sim_valid_until: string;
+    status: string;
+    enrollment_status: "complete";
+    fingerprint_count: number;
+  };
+  templates: Array<{
+    id: string;
+    finger_position: "RIGHT_THUMB" | "LEFT_THUMB";
+    sensor_model: string;
+    format: string;
+    length: number;
+    crc32: string;
+    sha256: string;
+    source_device_id: string | null;
+    source_slot: number;
+  }>;
+  idempotent_replay: boolean;
+}
+
+export function createBatchEnrollment(input: BatchEnrollmentInput): Promise<BatchEnrollmentResult> {
+  return request<BatchEnrollmentResult>("/api/v1/enrollments/batch", {
+    method: "POST",
+    body: JSON.stringify(input)
+  });
+}
