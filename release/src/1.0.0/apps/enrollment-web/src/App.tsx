@@ -246,7 +246,8 @@ export default function App() {
     if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
       throw new Error("Database saved, but temporary sensor-template deletion was not verified.");
     }
-    await client.sendCommand("ENROLL_UI_STATE", { state: "success" });
+    const successScreen = await client.sendCommand("ENROLL_UI_STATE", { state: "success" });
+    if (successScreen.status !== "ok") appendLog("OLED SUCCESS SCREEN WARNING · sensor cleanup is verified but OLED update failed");
     if (templateRef.current) templateRef.current.bytes.fill(0);
     templateRef.current = null;
     setVerified(null);
@@ -255,9 +256,13 @@ export default function App() {
     setPreparedSlot(null);
     setSavedEnrollment(null);
     appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
-    await refreshDevice(client);
     setNotice("Enrollment success.");
     setNoticeKind("success");
+    try {
+      await refreshDevice(client);
+    } catch (error) {
+      appendLog("POST-CLEANUP STATUS REFRESH WARNING · " + (error instanceof Error ? error.message : "unknown"));
+    }
   };
   const saveEnrollment = async () => {
     if (busy) return;
