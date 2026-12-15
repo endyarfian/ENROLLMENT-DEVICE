@@ -58,7 +58,8 @@ Both fingers are equal authentication credentials. RIGHT_THUMB is the required c
 - **Cancel after both captures:** delete both temporary slots and verify each empty; create no database row.
 - **Database validation/SQL failure:** transaction must roll back operator, both templates and batch audit event. Both sensor slots remain available for retry.
 - **Lost API response after commit:** retry with the same deterministic request UUID; API must return the existing batch result rather than create a duplicate operator.
-- **First cleanup succeeds, second cleanup fails:** do not show final success. Retry only the remaining slot; do not repeat batch persistence.
+- **First cleanup succeeds, second cleanup fails:** the LEFT_THUMB temporary slot is deleted first (higher allocated slot), leaving RIGHT_THUMB as the unambiguous remaining slot. Do not show final success. Retry only the remaining slot; do not repeat batch persistence.
+- **Reload after database commit but before cleanup completes:** use the retained request UUID and `GET /api/v1/enrollments/batch/:requestId` to recover the committed result, then retry cleanup without requiring both template buffers or creating another operator.
 - **USB disconnect after capture:** reconnect, inspect NVS-backed temporary slot list, recover/export each committed template, and continue the batch flow.
 - **Protected slots:** verify slot 1 and slot 2 are never selected, overwritten or deleted.
 - **One template missing:** API must reject the batch and create no partial operator/template records.
