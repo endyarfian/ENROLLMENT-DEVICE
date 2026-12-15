@@ -383,10 +383,12 @@ export default function App() {
   const cleanupTemporaryTemplates = async () => {
     const client = clientRef.current;
     if (!client) throw new Error("USB device is disconnected; reconnect before sensor cleanup.");
+    // Delete the later-allocated LEFT_THUMB slot first. If power/USB is lost
+    // between deletions, the one remaining slot is unambiguously RIGHT_THUMB.
     const slotsToClean = [...new Set([
       ...temporarySlots,
       ...Object.values(templateRef.current).map((template) => template?.metadata.slot ?? 0)
-    ])].filter((slot) => slot >= 3);
+    ])].filter((slot) => slot >= 3).sort((a, b) => b - a);
     for (const slot of slotsToClean) {
       const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
         "ENROLL_DELETE_TEMPORARY", { slot }, 10000
@@ -454,7 +456,8 @@ export default function App() {
     setNoticeKind("info");
     try {
       await client.sendCommand("ENROLL_CANCEL");
-      const slotsToClean = [...new Set(temporarySlots)];
+      // Keep partial-cancel recovery deterministic: remove LEFT_THUMB (higher slot) first.
+      const slotsToClean = [...new Set(temporarySlots)].sort((a, b) => b - a);
       for (const slot of slotsToClean) {
         const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
           "ENROLL_DELETE_TEMPORARY", { slot }, 10000
