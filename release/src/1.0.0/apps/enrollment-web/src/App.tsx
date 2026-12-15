@@ -63,12 +63,12 @@ export default function App() {
     );
     setNextSlot(next.data.available ? next.data.slot : null);
 
-    const pending = await client.sendCommand<{ pending: boolean; slot: number | null }>("GET_TEMPORARY_STATE");
+    const pending = await client.sendCommand<{ pending: boolean; prepared: boolean; slot: number }>("GET_TEMPORARY_STATE");
     setTemporaryRecoveryPending(pending.data.pending);
-    if (pending.data.pending && pending.data.slot !== null) {
+    if (pending.data.prepared && pending.data.slot >= 3) {
       setPreparedSlot(pending.data.slot);
       setEnrollmentStarted(true);
-      setCaptureComplete(true);
+      setCaptureComplete(pending.data.pending);
     }
 
     const slotResults: SlotState[] = [];
