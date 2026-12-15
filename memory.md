@@ -932,3 +932,11 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Corrected the batch request UUID design: generate a random UUID once per enrollment session and keep it in browser `sessionStorage` (not biometric data). Do not derive the UUID from fingerprint hashes; doing so could incorrectly collapse a later, legitimate re-enrollment of the same fingers/operator metadata into a prior batch.
 - On reload, the dashboard reads the same per-session UUID and checks `GET /api/v1/enrollments/batch/:requestId` before attempting template recovery. If a committed batch is found, it retries only outstanding R503 cleanup.
 - The stable request UUID is cleared from session storage only after complete cleanup or explicit cancellation.
+
+
+### P8.8 automated build evidence
+- Firmware source revision `9be8c2e25ccda1793a498be798a27bca3f9893bf` passed the ESP32-C3 P8 PlatformIO build in completed GitHub Actions run `49521754692`.
+- Current React dashboard source revision `6771c0d9d4df0494e62ebb381d1d27c40773dc99` passed the production build in run `49522572082`.
+- Current Node API source (including the metadata-only batch recovery lookup and Express route-param type fix) passed typecheck and production build in run `49522572082`.
+- Run `49522572082` firmware job was still running at the time of the latest poll; the exact current firmware source had already passed in run `49521754692`.
+- Therefore automated component build checks are PASS. P8.8 end-to-end XAMPP transaction, actual ESP32-C3/R503 operation, cleanup recovery and negative tests remain pending user verification. No firmware upload or physical sensor persistent operation was performed by assistant.
