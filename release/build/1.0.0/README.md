@@ -20,6 +20,8 @@ This directory is reserved for distributable firmware binaries and the release h
 | --- | --- | --- | --- |
 | 2026-12-15 | Initial release workspace | Created versioned build directory. No firmware changes or build performed as part of this setup. | Documentation only |
 
+| 2026-12-15 | Recovery and cancellation fix | Added `GET_TEMPORARY_STATE` so the dashboard restores an NVS-backed temporary slot after USB reconnect/reload; added Cancel Enrollment to clear uncommitted preparation or delete and verify only the authorized temporary slot. Slots 1 and 2 remain protected; any previously committed database row is retained. | Source committed; PlatformIO, React, hardware and database regression pending |
+
 ## Build record
 
 No firmware binary has been built from this tuning snapshot yet. Fill this section after building the release candidate:
