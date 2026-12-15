@@ -421,7 +421,8 @@ app.post("/api/v1/enrollments/batch", async (req: Request, res: Response, next: 
 
 app.get("/api/v1/enrollments/batch/:requestId", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const requestId = req.params.requestId;
+    const requestIdParam = req.params.requestId;
+    const requestId = typeof requestIdParam === "string" ? requestIdParam : "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
       res.status(400).json({ error: { code: "INVALID_REQUEST_ID", message: "Batch request ID must be a UUID." } });
       return;
