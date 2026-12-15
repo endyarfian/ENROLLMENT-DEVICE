@@ -12,6 +12,8 @@ Validate the data path:
 
 P8 covers read-only template export, host receipt, local database persistence and retrieval. Fleet Device hardware and assignment are outside this milestone.
 
+P8.7 verified the earlier sequential-save two-finger workflow. P8.8 changes the operator experience to a single batch save; it is a separate regression gate and does not inherit P8.7 PASS status.
+
 ## Agreed architecture
 
 - Enrollment Device: ESP32-C3 + GROW R503; USB CDC 115200 baud; sensor UART 57600 baud.
@@ -34,6 +36,8 @@ P8 covers read-only template export, host receipt, local database persistence an
 | P8.4 | React + Vite + TypeScript front-end, Web Serial export and integrity calculation | PASS for tested core workflow |
 | P8.5 | Local Node.js API, XAMPP MySQL schema and React database save | PASS — user confirmed enrollment data/template saved in database |
 | P8.6 | Database template retrieval and integrity | PASS — read-back script and SQL metadata/audit checks confirmed |
+| P8.7 | Two-finger sequential enrollment (right save, then left save) | PASS — user confirmed both fingers linked to one operator and both temporary slots cleaned |
+| P8.8 | Two-finger batch enrollment (one Start, one Save, one SQL transaction) | SOURCE IMPLEMENTED — build, database and hardware regression pending |
 
 ## Stage records
 
@@ -43,6 +47,8 @@ P8 covers read-only template export, host receipt, local database persistence an
 - [P8.4 — React Front-End](./P8.4-react-frontend/README.md)
 - [P8.5 — Local API and MySQL Persistence](./P8.5-local-api-mysql/README.md)
 - [P8.6 — End-to-End Retrieval and Integrity](./P8.6-end-to-end-persistence/README.md)
+- [P8.7 — Two-Finger Sequential Enrollment](./P8.7-two-finger-enrollment/README.md)
+- [P8.8 — Two-Finger Batch Enrollment](./P8.8-two-finger-batch-enrollment/README.md)
 - [P8 Release Verification](./P8-release-verification.md)
 
 ### P8.2 — Firmware Template Export
