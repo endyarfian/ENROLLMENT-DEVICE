@@ -195,17 +195,22 @@ export default function App() {
     setNotice("Place your right thumb on the sensor.");
     setNoticeKind("info");
     try {
-      await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_first" });
+      const firstPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_first" });
+      if (firstPrompt.status !== "ok") throw new Error("Could not show first fingerprint prompt.");
       await waitForFingerState(client, true);
-      await client.sendCommand("ENROLL_CAPTURE_FIRST");
+      const firstCapture = await client.sendCommand("ENROLL_CAPTURE_FIRST");
+      if (firstCapture.status !== "ok") throw new Error("First fingerprint capture failed: " + String((firstCapture.data as Record<string, unknown>).code ?? "sensor error"));
       setNotice("Lift your right thumb from the sensor.");
-      await client.sendCommand("ENROLL_UI_STATE", { state: "lift_first" });
+      const liftPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "lift_first" });
+      if (liftPrompt.status !== "ok") throw new Error("Could not show finger-removal prompt.");
       await waitForFingerState(client, false);
 
       setNotice("Place your right thumb again on the sensor.");
-      await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_second" });
+      const secondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_second" });
+      if (secondPrompt.status !== "ok") throw new Error("Could not show second fingerprint prompt.");
       await waitForFingerState(client, true);
-      await client.sendCommand("ENROLL_CAPTURE_SECOND");
+      const secondCapture = await client.sendCommand("ENROLL_CAPTURE_SECOND");
+      if (secondCapture.status !== "ok") throw new Error("Second fingerprint capture failed: " + String((secondCapture.data as Record<string, unknown>).code ?? "sensor error"));
       const commit = await client.sendCommand<{ stored: boolean; slot: number; temporary: boolean }>("ENROLL_COMMIT");
       if (!commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
         throw new Error("Temporary fingerprint template was not committed safely.");
