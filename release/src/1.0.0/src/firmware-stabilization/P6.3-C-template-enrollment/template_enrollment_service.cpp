@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <cstring>
+#include <Preferences.h>
 #include "../P6.3-A-enrollment-preparation/enrollment_preparation_service.h"
 #include "../P6.3-B-fingerprint-capture/fingerprint_capture_service.h"
 
@@ -40,6 +41,35 @@ void makeSensorError(const char *id, const char *code, uint8_t sensorCode,
 }
 
 bool temporaryTemplateCommitted = false;
+uint16_t temporaryTemplateSlot = 0;
+
+bool persistTemporarySlot(uint16_t slot) {
+  Preferences preferences;
+  if (!preferences.begin("atom-enroll", false)) return false;
+  const size_t written = preferences.putUShort("temp_slot", slot);
+  preferences.end();
+  return written == sizeof(uint16_t);
+}
+
+void clearPersistedTemporarySlot() {
+  Preferences preferences;
+  if (!preferences.begin("atom-enroll", false)) return;
+  preferences.remove("temp_slot");
+  preferences.end();
+  temporaryTemplateSlot = 0;
+  temporaryTemplateCommitted = false;
+}
+
+void restoreTemporaryTemplateRecovery() {
+  Preferences preferences;
+  if (!preferences.begin("atom-enroll", true)) return;
+  const uint16_t slot = preferences.getUShort("temp_slot", 0);
+  preferences.end();
+  if (slot >= 3 && AtomicProtocol::restorePreparedEnrollmentSlot(slot)) {
+    temporaryTemplateSlot = slot;
+    temporaryTemplateCommitted = true;
+  }
+}
 
 bool readSlotOccupied(Adafruit_Fingerprint &finger, uint16_t slot,
                       bool &occupied) {
@@ -152,8 +182,16 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
     return true;
   }
 
+  // Persist only the temporary slot marker before writing the sensor model.
+  // This is recovery metadata, not biometric data; it survives ESP32 reboot.
+  if (!persistTemporarySlot(slot)) {
+    makeError(id, "TEMPORARY_SLOT_MARKER_FAILED", responseLine);
+    return true;
+  }
+
   const uint8_t storeResult = finger.storeModel(slot);
   if (storeResult != FINGERPRINT_OK) {
+    clearPersistedTemporarySlot();
     makeSensorError(id, "TEMPLATE_STORE_FAILED", storeResult, responseLine);
     return true;
   }
@@ -164,6 +202,7 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
   data["persistent"] = true;
   data["temporary"] = true;
   temporaryTemplateCommitted = true;
+  temporaryTemplateSlot = slot;
   makeResponse(id, "ok", data, responseLine);
   return true;
 }
@@ -172,6 +211,10 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
 
 
 namespace AtomicProtocol {
+
+void restoreTemporaryTemplateRecoveryState() {
+  restoreTemporaryTemplateRecovery();
+}
 
 bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
                                      Adafruit_Fingerprint &finger,
@@ -205,7 +248,7 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
   if (!temporaryTemplateCommitted ||
       !getPreparedEnrollmentSlot(preparedSlot) ||
       request["data"]["slot"].as<uint16_t>() != preparedSlot ||
-      preparedSlot <= 2) {
+      temporaryTemplateSlot != preparedSlot || preparedSlot <= 2) {
     makeError(id, "TEMPORARY_TEMPLATE_NOT_AUTHORIZED", responseLine);
     return true;
   }
@@ -216,7 +259,7 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
   if (!occupied) {
-    temporaryTemplateCommitted = false;
+    clearPersistedTemporarySlot();
     resetEnrollmentPreparation();
     JsonDocument data;
     data["deleted"] = true;
@@ -239,7 +282,7 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
 
-  temporaryTemplateCommitted = false;
+  clearPersistedTemporarySlot();
   resetEnrollmentPreparation();
   JsonDocument data;
   data["deleted"] = true;
