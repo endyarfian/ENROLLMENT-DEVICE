@@ -178,7 +178,7 @@ void processReceivedLine(const String &line) {
     if (helloResponse.length() > 0) Serial.println(helloResponse);
 
     if (session.activateAfterSuccessfulHello(line, helloResponse)) {
-      AtomicProtocol::resetEnrollmentPreparation();
+      // Preserve any pending temporary-template slot across USB session reconnects.
       AtomicProtocol::resetFingerprintCapture();
       events.resetSessionEvents();
       events.serviceHandshakeEvents(deviceStatus);
@@ -306,7 +306,8 @@ void handleUsbConnectionState() {
   session.deactivate();
   AtomicProtocol::resetTemplateExportCache();
   usbAbsenceTiming = false;
-  AtomicProtocol::resetEnrollmentPreparation();
+  // Do not discard the temporary slot reservation on USB detach: if SQL has
+  // already committed, the host must be able to reconnect and retry cleanup.
   AtomicProtocol::resetFingerprintCapture();
   events.resetSessionEvents();
 }
