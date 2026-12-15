@@ -1,90 +1,113 @@
 # Development Workflow
 
-## Local workspace
+## Repository and working directory
 
-Windows PowerShell workspace:
+Canonical repository: [endyarfian/ENROLLMENT-DEVICE](https://github.com/endyarfian/ENROLLMENT-DEVICE)
 
-```powershell
-cd "D:\DIY PROJECT\A.T.O.M\Enrolment Device\ENROLLMENT-DEVICE"
-```
+- Work directly on `main`; do not create branches unless explicitly requested.
+- Windows workspace: `D:\DIY PROJECT\A.T.O.M\Enrolment Device\ENROLLMENT-DEVICE`.
+- The maintained 1.0.0 workspace is `release/src/1.0.0/`.
+- Root `platformio.ini` and root development sources remain the P0–P8 reference. Root default environment is `p6`.
+- The obsolete root `apps/` directory was removed. Do not recreate it; the maintained dashboard/API are under `release/src/1.0.0/apps/`.
 
-Repository branch: `main`.
+## Toolchain and hardware
 
-## Toolchain
-
-- VS Code + PlatformIO
-- ESP32 Arduino framework
-- ESP32-C3 SuperMini target: `esp32-c3-devkitm-1`
-- USB CDC monitor: 115200 baud
-- Upload speed: 460800 baud
-
-Platform and library versions are pinned in `platformio.ini`. Do not update them casually; verify both P6 and P7 builds after any dependency change.
+- VS Code + PlatformIO.
+- ESP32-C3 SuperMini, target `esp32-c3-devkitm-1`.
+- Arduino framework, PlatformIO platform `espressif32@9.0.0`.
+- USB CDC monitor: 115200 baud; upload speed: 460800 baud.
+- OLED: SSD1306 128×64 I²C, address 0x3C.
+- R503 UART: 57600 baud; WAKEUP active LOW on GPIO6.
+- Pinned libraries and USB CDC build flags are recorded in each PlatformIO configuration. Do not change them casually.
 
 ## Build environments
 
-| Environment | Source filter | Role |
+| Environment | Source filter | Purpose |
 |---|---|---|
-| p0–p5 | `src/tests/Px/` | Historical test firmware |
-| p6 | `src/protocol/` | Validated protocol baseline |
-| p7 | `src/firmware-stabilization/` | P7 stabilization firmware |
+| p0–p5 | `src/tests/Px/` | Historical tests |
+| p6 | `src/protocol/` | Protocol baseline |
+| p7 | `src/firmware-stabilization/` | Stabilization |
+| p8 | P7 support modules + `src/data-communication/` | Data communication |
 
-`default_envs = p6`. Use explicit environment selection:
+The root default is `default_envs = p6`. Build explicitly from the repository root:
 
 ```powershell
 pio run -e p6
 pio run -e p7
+pio run -e p8
 ```
 
-Upload only when specifically authorized:
+For the versioned release source, build from its directory:
 
 ```powershell
-pio run -e p7 -t upload
+cd release/src/1.0.0
+pio run -e p8
 ```
 
-Never upload merely because a build succeeds.
+Do not upload merely because a build succeeds. Firmware upload always requires fresh, explicit user authorization.
+
+## Applications
+
+The maintained application source is inside the release workspace:
+
+- Dashboard: `release/src/1.0.0/apps/enrollment-web/`
+- API: `release/src/1.0.0/apps/enrollment-api/`
+
+Run each application from its own directory using its package scripts. The API uses local XAMPP MySQL/MariaDB (`atomic_enrollment`). Keep the unauthenticated development API bound to loopback; do not expose it to LAN/public networks.
+
+GitHub Actions workflow `.github/workflows/release-1.0.0-build.yml` verifies:
+1. PlatformIO ESP32-C3 environment `p8`.
+2. React TypeScript check and production build.
+3. Node API typecheck and production build.
+
+Latest verified run: [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721), commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`, all jobs successful.
 
 ## Host Test Client
 
-Start a local static server from the repository root:
+From repository root:
 
 ```powershell
 py -m http.server 8000
 ```
 
-Open `http://localhost:8000/tests/host-client/` in a Web Serial-capable browser. Close PlatformIO Serial Monitor before opening the same COM port in the browser.
-
-If the client was updated on GitHub, update the local checkout before refreshing the browser:
-
-```powershell
-git pull --ff-only origin main
-```
+Open `http://localhost:8000/tests/host-client/` in a Web Serial-capable browser. Close PlatformIO Serial Monitor before connecting the browser to the same COM port.
 
 ## Safe test workflow
 
-- Follow the matching test procedure under `tests/`.
-- Run commands sequentially unless the test explicitly requires otherwise.
-- Preserve the full TX/RX/event log for each test.
-- Distinguish protocol responses from boot-ROM text; boot-ROM text is not JSON.
-- Do not claim build/upload success without the corresponding PlatformIO output.
-- Do not claim hardware success without supplied hardware results/logs.
+- Follow the exact test procedure under `tests/`.
+- Run commands sequentially unless a procedure explicitly requires otherwise.
+- Preserve TX/RX/event logs, but redact all template bytes and Base64.
+- Distinguish a successful isolated protocol diagnostic from a successful full firmware integration test.
+- A build pass is not a hardware pass; do not claim physical behavior without user-supplied test evidence.
+- P8.8 is the user-confirmed stable two-finger batch workflow. Treat it as the regression baseline; unrelated behavior changes require explicit scope and regression checks.
 
 ## Fingerprint data safety
 
-- Existing templates are persistent biometric data. Preserve slots 1 and 2.
-- Read-only commands such as `GET_TEMPLATE_COUNT`, `GET_TEMPLATE_INFO`, and `GET_NEXT_AVAILABLE_SLOT` are preferred for validation.
-- `ENROLL_CAPTURE_FIRST` and `ENROLL_CAPTURE_SECOND` populate temporary sensor buffers.
-- `ENROLL_COMMIT` is a persistent write. Do not issue it without explicit user authorization and a separately verified target slot.
-- Never use database-clear or template-delete commands during routine testing.
-- The P2 historical test environment performs a persistent write and must not be run as a casual smoke test.
+- Slots 1 and 2 are protected in routine tests. Temporary allocations begin at slot 3.
+- Prefer read-only operations such as template count, slot info and next available slot.
+- `ENROLL_COMMIT`, template deletion and database writes are persistent operations. Do not initiate sensor-persistent operations without explicit user authorization.
+- Never run the R503 erase/recovery firmware as part of ordinary validation. The historical recovery utility calls `emptyDatabase()` on boot.
+- Never expose raw templates, Base64 or SQL `template_data` in output.
+
+## Local repository cleanup
+
+After `git pull --ff-only origin main`, check the workspace:
+
+```powershell
+git status --short --untracked-files=all
+Test-Path .\apps
+Test-Path .\release\src\1.0.0\apps
+```
+
+Expected: root `apps` is absent; release `apps` remains present. Do not use `git clean -fd` blindly. Inspect untracked files first; old root app lockfiles and the temporary `src/recovery/` erase utility are local leftovers, not maintained source. Do not delete release application files.
 
 ## Change discipline
 
-1. Inspect current source and configuration before editing.
-2. Fetch the latest file/blob SHA before updating an existing GitHub file.
-3. Keep documentation/configuration changes separate from firmware behavior changes.
-4. Use focused commits with descriptive messages.
-5. After source/build-filter/dependency changes, build every affected environment before declaring the change verified.
+1. Inspect the current GitHub file and source before editing.
+2. Keep versioned 1.0.0 tuning inside `release/src/1.0.0/`.
+3. Preserve root `default_envs = p6`.
+4. Fetch the current file SHA before updating a GitHub file.
+5. Keep documentation-only changes separate from firmware behavior changes.
+6. Run the relevant build/CI checks and report their exact commit/run.
+7. Do not claim firmware upload or hardware validation unless it actually occurred.
 
-## Source-layout note
-
-The root-level `src/main.cpp` is legacy diagnostic source and is excluded by current explicit source filters. It is retained pending a deliberate archival decision. Do not delete or relocate it without reviewing its history and references.
