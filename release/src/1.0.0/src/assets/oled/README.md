@@ -1,37 +1,34 @@
 # OLED Bitmap Assets
 
-Folder ini disediakan untuk bitmap ikon OLED 32x32 pixel pada ESP32-C3.
+Aset bitmap OLED untuk firmware P8.8 pada ESP32-C3 SuperMini dengan layar SSD1306 128x64.
 
-## Format bitmap
+## Aset
+| File | Dimensi | Penggunaan |
+|---|---:|---|
+| `boot_logo.h` | 128x64 | Splash screen saat perangkat mulai |
+| `icon_start.h` | 32x32 | Enrollment dimulai |
+| `place_finger.h` | 32x32 | Instruksi meletakkan jari |
+| `remove_finger.h` | 32x32 | Instruksi mengangkat jari |
+| `icon_success.h` | 32x32 | Enrollment berhasil |
+| `icon_warning.h` | 32x32 | Fingerprint tidak cocok |
+| `icon_failed.h` | 32x32 | Enrollment gagal |
+| `p8_oled_assets.h` | Gabungan | Header konsolidasi yang digunakan P8.8 |
 
-- Dimensi: 32 x 32 pixel.
-- Warna: monochrome 1-bit.
-- Ukuran bitmap mentah: 128 byte per ikon.
-- Penyimpanan: array `const uint8_t` dengan atribut `PROGMEM`.
-- Header C++: satu file `.h` per ikon.
+## Format
+- Monokrom 1-bit, kompatibel dengan `Adafruit_GFX::drawBitmap()`.
+- Bitmap 32x32 menggunakan 128 byte; logo 128x64 menggunakan 1024 byte.
+- Data disimpan di flash menggunakan `PROGMEM`.
+- `p8_oled_assets.h` menggabungkan aset dengan simbol internal yang unik agar semua bitmap dapat digunakan dalam satu translation unit tanpa benturan nama helper hasil ekspor.
 
-## Nama file yang direncanakan
+## Integrasi P8.8
+Header konsolidasi disertakan dari `src/data-communication/p8_main.cpp`. Area ikon status berada di koordinat (48, 2), ukuran 32x32; teks status tetap ditampilkan di bawah ikon.
 
-| File | Penggunaan |
-|---|---|
-| `icon_star.h` | Enrollment started |
-| `icon_fingerprint.h` | Place/remove finger |
-| `icon_success.h` | Enrollment success |
-| `icon_warning.h` | Finger not match |
-| `icon_failed.h` | Enrollment failed |
+Pemetaan:
+- `started` → `icon_start`
+- `prompt_first`, `prompt_second` → `place_finger`
+- `lift_first`, `remove_second` → `remove_finger`
+- `success` → `icon_success`
+- `finger_not_match` → `icon_warning`
+- `failed` → `icon_failed`
 
-## Integrasi
-
-Ikon akan dipanggil dari `drawEnrollmentScreen()` di:
-
-`src/data-communication/p8_main.cpp`
-
-Contoh pemanggilan Adafruit SSD1306 / GFX:
-
-```cpp
-oled.drawBitmap(48, 2, icon_success, 32, 32, SSD1306_WHITE);
-```
-
-Koordinat dan ukuran tampilan tetap 32x32. File header ikon belum dibuat; tambahkan bitmap final ke folder ini saat aset siap.
-
-**Catatan:** Penambahan folder ini hanya menyiapkan lokasi aset. Belum ada perubahan pada firmware atau tampilan OLED.
+Logo boot ditampilkan selama 1,2 detik saat inisialisasi OLED. Perubahan ini hanya menyentuh presentasi OLED; protokol USB, komunikasi R503, alur enrollment, penyimpanan database, dan cleanup template tidak diubah.
