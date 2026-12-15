@@ -109,3 +109,5 @@ No firmware has been uploaded to the ESP32-C3. No persistent R503 template opera
 Design decision: both thumbs have equal authentication authority. RIGHT_THUMB is only the enrollment order. Final dashboard success is shown only after both templates are stored and the second temporary R503 slot is verified empty.
 
 No firmware has been uploaded to hardware. No persistent fingerprint sensor operation was performed by this source change. Slots 1 and 2 remain protected by the existing firmware cleanup guard. Do not mark P8.7 PASS until CI, SQL migration, and physical R503 regression are complete.
+
+| 2026-12-15 | Two-Finger Batch Enrollment | Changed the guided flow to one Start, sequential right/left capture, one batch API save/SQL transaction, and post-commit cleanup of both temporary R503 slots. Firmware tracks two NVS temporary-slot markers; batch retries use a stable request UUID. | Source committed; fresh CI, XAMPP transaction test and physical R503 regression pending |
