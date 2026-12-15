@@ -834,3 +834,19 @@ All tuning changes for this task are isolated under `release/src/1.0.0/`; root d
 - Keep slots 1 and 2 protected, keep `default_envs=p6`, and do not claim release readiness until fresh build + regression evidence exists.
 
 Current source workspace is on GitHub `main`; the release build directory still contains no firmware binary.
+
+
+## 2026-12-15 — 1.0.0 idle interaction and power-management tuning
+
+- User confirmed the prior guided enrollment, cancel flow, hardware and frontend are working. The next tuning is additive and must preserve the verified baseline.
+- Commits: `6f93780e1b3f8ba74662f30eee99e6ee347b7827` (idle emoji/power features) and `0c014ede3303d77227602ed71181aade58cb00d0` (GPIO6 touch wake refinement).
+- Updated source paths are confined to `release/src/1.0.0/`; root source and `default_envs = p6` remain unchanged.
+- After second capture, dashboard and OLED show `Remove your finger`; frontend waits for `GET_STATUS.finger_present=false` before sending `ENROLL_COMMIT`.
+- After verified DB persistence and temporary-slot cleanup, OLED success screen returns to idle after 5 seconds; dashboard success notice also changes after 5 seconds.
+- Idle OLED shows `A.T.O.M`, `ENROLLMENT DEVICE`, USB connected/waiting, and sensor ready/error.
+- After 30 seconds without dashboard commands or touch, happy animation plays once, followed by random idle animations at 10 FPS.
+- Touch reactions use 8 runtime bitmap headers generated from existing `src/emoji` assets and stored in PROGMEM: happy, smile, giggle, love, adore, angry, furious, irritated.
+- Normal touch reaction: random love/adore/happy. Repeated touch threshold: 5 touch edges within 10 seconds; angry/furious/irritated reaction window is 3.5 seconds.
+- After 2 minutes without dashboard commands or touches, with no finger held, OLED and R503 aura LED turn off. Dashboard command wakes display; active-low R503 WAKEUP GPIO6 wakes it on touch and restores idle status. Touch-wake reaction is suppressed until the finger is lifted.
+- CI run 11 was started for commit `0c014ede3303d77227602ed71181aade58cb00d0`; at last check dashboard and API build jobs passed, PlatformIO P8 firmware build was still in progress. Do not claim full CI success until the run concludes.
+- No firmware upload or physical persistent fingerprint operation was performed during this source update. Preserve slots 1 and 2. Do not publish a firmware binary unless an actual successful build artifact is available.
