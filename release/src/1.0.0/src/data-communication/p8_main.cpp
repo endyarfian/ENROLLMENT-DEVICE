@@ -208,7 +208,7 @@ void startTouchReaction(uint32_t now) {
   }
 }
 
-void wakeIdleDisplay(bool touchWake = false);
+void wakeIdleDisplay(bool touchWake);
 
 void beginIdleTouch(uint32_t now) {
   lastActivityAt = now;
