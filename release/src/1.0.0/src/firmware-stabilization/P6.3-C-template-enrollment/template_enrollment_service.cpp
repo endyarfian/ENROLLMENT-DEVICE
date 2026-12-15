@@ -42,34 +42,88 @@ void makeSensorError(const char *id, const char *code, uint8_t sensorCode,
 
 bool temporaryTemplateCommitted = false;
 uint16_t temporaryTemplateSlot = 0;
+uint16_t temporaryTemplateSlots[2] = {0, 0};
+uint8_t temporaryTemplateCount = 0;
 
-bool persistTemporarySlot(uint16_t slot) {
-  Preferences preferences;
-  if (!preferences.begin("atom-enroll", false)) return false;
-  const size_t written = preferences.putUShort("temp_slot", slot);
-  preferences.end();
-  return written == sizeof(uint16_t);
+bool isTemporarySlotTracked(uint16_t slot) {
+  for (uint8_t i = 0; i < temporaryTemplateCount; ++i) {
+    if (temporaryTemplateSlots[i] == slot) return true;
+  }
+  return false;
 }
 
-bool clearPersistedTemporarySlot() {
+void refreshTemporarySlotFlags() {
+  temporaryTemplateCommitted = temporaryTemplateCount > 0;
+  temporaryTemplateSlot = temporaryTemplateCount > 0
+      ? temporaryTemplateSlots[temporaryTemplateCount - 1] : 0;
+}
+
+bool persistTemporarySlot(uint16_t slot) {
+  if (slot < 3 || isTemporarySlotTracked(slot) || temporaryTemplateCount >= 2) return false;
   Preferences preferences;
   if (!preferences.begin("atom-enroll", false)) return false;
-  const bool removed = !preferences.isKey("temp_slot") || preferences.remove("temp_slot");
+  const char *key = !preferences.isKey("temp_a") ? "temp_a" :
+                    (!preferences.isKey("temp_b") ? "temp_b" : nullptr);
+  if (key == nullptr) {
+    preferences.end();
+    return false;
+  }
+  const size_t written = preferences.putUShort(key, slot);
   preferences.end();
-  if (!removed) return false;
-  temporaryTemplateSlot = 0;
-  temporaryTemplateCommitted = false;
+  if (written != sizeof(uint16_t)) return false;
+  temporaryTemplateSlots[temporaryTemplateCount++] = slot;
+  refreshTemporarySlotFlags();
+  return true;
+}
+
+bool clearPersistedTemporarySlot(uint16_t slot) {
+  Preferences preferences;
+  if (!preferences.begin("atom-enroll", false)) return false;
+  bool removed = true;
+  bool found = false;
+  for (const char *key : {"temp_a", "temp_b", "temp_slot"}) {
+    if (preferences.isKey(key) && preferences.getUShort(key, 0) == slot) {
+      found = true;
+      if (!preferences.remove(key)) removed = false;
+    }
+  }
+  preferences.end();
+  if (!removed || !found) return false;
+  uint8_t writeIndex = 0;
+  for (uint8_t i = 0; i < temporaryTemplateCount; ++i) {
+    if (temporaryTemplateSlots[i] != slot) {
+      temporaryTemplateSlots[writeIndex++] = temporaryTemplateSlots[i];
+    }
+  }
+  while (writeIndex < 2) temporaryTemplateSlots[writeIndex++] = 0;
+  temporaryTemplateCount = 0;
+  for (uint8_t i = 0; i < 2; ++i) {
+    if (temporaryTemplateSlots[i] >= 3) ++temporaryTemplateCount;
+  }
+  refreshTemporarySlotFlags();
   return true;
 }
 
 void restoreTemporaryTemplateRecovery() {
   Preferences preferences;
   if (!preferences.begin("atom-enroll", true)) return;
-  const uint16_t slot = preferences.getUShort("temp_slot", 0);
+  temporaryTemplateSlots[0] = preferences.getUShort("temp_a", 0);
+  temporaryTemplateSlots[1] = preferences.getUShort("temp_b", 0);
+  const uint16_t legacySlot = preferences.getUShort("temp_slot", 0);
   preferences.end();
-  if (slot >= 3 && AtomicProtocol::restorePreparedEnrollmentSlot(slot)) {
-    temporaryTemplateSlot = slot;
-    temporaryTemplateCommitted = true;
+  if (legacySlot >= 3 && temporaryTemplateSlots[0] != legacySlot &&
+      temporaryTemplateSlots[1] != legacySlot) {
+    if (temporaryTemplateSlots[0] == 0) temporaryTemplateSlots[0] = legacySlot;
+    else if (temporaryTemplateSlots[1] == 0) temporaryTemplateSlots[1] = legacySlot;
+  }
+  temporaryTemplateCount = 0;
+  for (uint8_t i = 0; i < 2; ++i) {
+    if (temporaryTemplateSlots[i] >= 3) ++temporaryTemplateCount;
+    else temporaryTemplateSlots[i] = 0;
+  }
+  refreshTemporarySlotFlags();
+  if (temporaryTemplateCount > 0) {
+    AtomicProtocol::restorePreparedEnrollmentSlot(temporaryTemplateSlot);
   }
 }
 
@@ -142,7 +196,7 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
     makeError(id, "FINGERPRINT_CAPTURE_INCOMPLETE", responseLine);
     return true;
   }
-  if (temporaryTemplateCommitted) {
+  if (isTemporarySlotTracked(slot)) {
     makeError(id, "TEMPORARY_TEMPLATE_ALREADY_COMMITTED", responseLine);
     return true;
   }
@@ -202,7 +256,7 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
     if (storedDespiteError) {
       temporaryTemplateSlot = slot;
       temporaryTemplateCommitted = true;
-    } else if (!clearPersistedTemporarySlot()) {
+    } else if (!clearPersistedTemporarySlot(slot)) {
       // Keep the slot recoverable if NVS could not clear its marker.
       temporaryTemplateSlot = slot;
       temporaryTemplateCommitted = true;
@@ -232,7 +286,7 @@ void restoreTemporaryTemplateRecoveryState() {
 }
 
 bool isTemporaryTemplateCleanupPending() {
-  return temporaryTemplateCommitted;
+  return temporaryTemplateCount > 0;
 }
 
 bool handleTemporaryTemplateState(const String &line, String &responseLine,
@@ -259,6 +313,8 @@ bool handleTemporaryTemplateState(const String &line, String &responseLine,
   data["pending"] = temporaryTemplateCommitted;
   data["prepared"] = prepared;
   data["slot"] = prepared ? preparedSlot : 0;
+  JsonArray slots = data["slots"].to<JsonArray>();
+  for (uint8_t i = 0; i < temporaryTemplateCount; ++i) slots.add(temporaryTemplateSlots[i]);
   makeResponse(id, "ok", data, responseLine);
   return true;
 }
@@ -291,11 +347,9 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     makeError(id, "SENSOR_UNAVAILABLE", responseLine);
     return true;
   }
-  uint16_t preparedSlot = 0;
-  if (!temporaryTemplateCommitted ||
-      !getPreparedEnrollmentSlot(preparedSlot) ||
-      request["data"]["slot"].as<uint16_t>() != preparedSlot ||
-      temporaryTemplateSlot != preparedSlot || preparedSlot <= 2) {
+  const uint16_t preparedSlot = request["data"]["slot"].as<uint16_t>();
+  if (!temporaryTemplateCommitted || !isTemporarySlotTracked(preparedSlot) ||
+      preparedSlot <= 2) {
     makeError(id, "TEMPORARY_TEMPLATE_NOT_AUTHORIZED", responseLine);
     return true;
   }
@@ -306,11 +360,14 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
   if (!occupied) {
-    if (!clearPersistedTemporarySlot()) {
+    if (!clearPersistedTemporarySlot(preparedSlot)) {
       makeError(id, "TEMPORARY_SLOT_MARKER_CLEAR_FAILED", responseLine);
       return true;
     }
-    resetEnrollmentPreparation();
+    uint16_t activePreparedSlot = 0;
+    if (getPreparedEnrollmentSlot(activePreparedSlot) && activePreparedSlot == preparedSlot) {
+      resetEnrollmentPreparation();
+    }
     JsonDocument data;
     data["deleted"] = true;
     data["verified_empty"] = true;
@@ -332,11 +389,14 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
 
-  if (!clearPersistedTemporarySlot()) {
+  if (!clearPersistedTemporarySlot(preparedSlot)) {
     makeError(id, "TEMPORARY_SLOT_MARKER_CLEAR_FAILED", responseLine);
     return true;
   }
-  resetEnrollmentPreparation();
+  uint16_t activePreparedSlot = 0;
+  if (getPreparedEnrollmentSlot(activePreparedSlot) && activePreparedSlot == preparedSlot) {
+    resetEnrollmentPreparation();
+  }
   JsonDocument data;
   data["deleted"] = true;
   data["verified_empty"] = true;
