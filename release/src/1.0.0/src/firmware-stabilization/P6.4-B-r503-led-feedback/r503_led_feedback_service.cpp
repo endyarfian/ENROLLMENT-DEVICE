@@ -29,6 +29,7 @@ constexpr uint8_t IDLE_SEQUENCE_LENGTH =
 enum class IdlePhase : uint8_t { GRADUAL_ON, GRADUAL_OFF, OFF_PAUSE };
 
 bool initialized = false;
+bool enrollmentMode = false;
 bool fingerIsPresent = false;
 bool transientFeedbackActive = false;
 bool touchLedActive = false;
@@ -59,6 +60,27 @@ void startIdleColor(Adafruit_Fingerprint &finger, uint32_t now,
           IDLE_COLOR_SEQUENCE[idleSequenceIndex], 0);
   idlePhase = IdlePhase::GRADUAL_ON;
   nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
+}
+
+void updateEnrollmentBlue(Adafruit_Fingerprint &finger, uint32_t now) {
+  if (static_cast<int32_t>(now - nextIdlePhaseAt) < 0) return;
+  switch (idlePhase) {
+    case IdlePhase::GRADUAL_ON:
+      setAura(finger, AURA_LED_GRADUAL_OFF, IDLE_LED_SPEED, COLOR_BLUE, 0);
+      idlePhase = IdlePhase::GRADUAL_OFF;
+      nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
+      break;
+    case IdlePhase::GRADUAL_OFF:
+      setAura(finger, AURA_LED_ALWAYS_OFF, 0, COLOR_BLUE, 0);
+      idlePhase = IdlePhase::OFF_PAUSE;
+      nextIdlePhaseAt = now + IDLE_OFF_PAUSE_MS;
+      break;
+    case IdlePhase::OFF_PAUSE:
+      setAura(finger, AURA_LED_GRADUAL_ON, IDLE_LED_SPEED, COLOR_BLUE, 0);
+      idlePhase = IdlePhase::GRADUAL_ON;
+      nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
+      break;
+  }
 }
 
 void updateIdleSequence(Adafruit_Fingerprint &finger, uint32_t now) {
@@ -92,6 +114,7 @@ void updateIdleSequence(Adafruit_Fingerprint &finger, uint32_t now) {
 
 void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady) {
   initialized = sensorReady;
+  enrollmentMode = false;
   fingerIsPresent = false;
   transientFeedbackActive = false;
   touchLedActive = false;
@@ -110,6 +133,23 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
                            uint32_t now) {
   if (!initialized) return;
   fingerIsPresent = fingerPresent;
+
+  if (enrollmentMode) {
+    if (fingerIsPresent) {
+      if (!touchLedActive) {
+        setAura(finger, FINGERPRINT_LED_ON, 0, COLOR_PURPLE, 0);
+        touchLedActive = true;
+      }
+    } else if (touchLedActive) {
+      touchLedActive = false;
+      setAura(finger, AURA_LED_GRADUAL_ON, IDLE_LED_SPEED, COLOR_BLUE, 0);
+      idlePhase = IdlePhase::GRADUAL_ON;
+      nextIdlePhaseAt = now + IDLE_FADE_DURATION_MS;
+    } else {
+      updateEnrollmentBlue(finger, now);
+    }
+    return;
+  }
 
   if (transientFeedbackActive) {
     if (static_cast<int32_t>(now - transientFeedbackUntil) < 0) return;
@@ -138,9 +178,22 @@ void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
   updateIdleSequence(finger, now);
 }
 
+void setR503EnrollmentMode(Adafruit_Fingerprint &finger, bool active) {
+  if (!initialized) return;
+  enrollmentMode = active;
+  transientFeedbackActive = false;
+  touchLedActive = false;
+  if (active) {
+    setAura(finger, AURA_LED_GRADUAL_ON, IDLE_LED_SPEED, COLOR_BLUE, 0);
+    idlePhase = IdlePhase::GRADUAL_ON;
+    nextIdlePhaseAt = millis() + IDLE_FADE_DURATION_MS;
+  }
+}
+
 void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
                        bool cancelled, uint32_t now) {
   if (!initialized) return;
+  enrollmentMode = false;
   const uint8_t color = (success && !cancelled) ? COLOR_BLUE : COLOR_RED;
   // The logical feedback lock is independent of LED command success.
   setAura(finger, FINGERPRINT_LED_FLASHING, FEEDBACK_LED_SPEED, color,
