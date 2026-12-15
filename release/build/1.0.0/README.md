@@ -3,12 +3,13 @@
 ## Current status
 
 - Release directory: `1.0.0`.
-- Firmware release build environment: `1.0.0` (P8.8 source).
+- Product/release version: `1.0.0`.
+- PlatformIO environment name: `1_0_0` (P8.8 source).
 - Source workspace: [`release/src/1.0.0/`](../../src/1.0.0/).
 - Accepted functional baseline: P8.8 two-finger batch enrollment, user-confirmed stable.
 - P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
 - Latest previously recorded CI: [run #64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344), SUCCESS for its then-configured P8 build. A fresh CI run using the named `1.0.0` environment is required before marking this release build verified.
-- Firmware binary is available as a GitHub Actions artifact; it has not been copied into this directory and has not been uploaded to physical hardware.
+- The CI workflow stages the `.bin`, SHA-256 checksum, and build metadata under `release/build/1.0.0/` on the runner, then publishes them together as a GitHub Actions artifact. CI artifacts are downloadable packages; they are not automatically committed to the Git repository. The local build output is under `release/src/1.0.0/.pio/build/1_0_0/`.
 
 This directory stores release notes/build records and, when intentionally staged, distributable firmware binaries. Never create a placeholder or claim a binary exists locally when it does not.
 
@@ -26,7 +27,7 @@ This directory stores release notes/build records and, when intentionally staged
 | API | Node.js typecheck/production build — PASS |
 | Physical upload | Not performed by CI; no upload claim |
 
-The workflow artifact is named `ATOMIC-ENROLLMENT-DEVICE-1.0.0` and is retained by GitHub Actions according to the workflow's 30-day retention policy. Retrieve it from the run's Artifacts section if needed.
+The workflow artifact is named `ATOMIC-ENROLLMENT-DEVICE-1.0.0` and contains the firmware `.bin`, `.sha256` checksum, and `BUILD-METADATA.txt`. It is retained by GitHub Actions according to the workflow's 30-day retention policy. Retrieve it from the run's Artifacts section if needed.
 
 ## Build locally
 
@@ -37,7 +38,16 @@ cd release/src/1.0.0
 pio run -e 1_0_0
 ```
 
-The build output is generated under `release/src/1.0.0/.pio/build/1_0_0/`. Copy a binary into this directory only after verifying the exact source revision and successful build output. Record its SHA-256 and the source commit.
+The build output is generated under `release/src/1.0.0/.pio/build/1_0_0/`. To archive it locally in this directory after a successful build:
+
+```powershell
+$source = ".\release\src\1.0.0\.pio\build\1_0_0\firmware.bin"
+$destination = ".\release\build\1.0.0\ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin"
+Copy-Item $source $destination
+Get-FileHash $destination -Algorithm SHA256
+```
+
+Run these commands from the repository root. Record the source Git commit alongside the checksum. The workflow automatically includes the binary and metadata in its downloadable CI artifact; it does not commit generated binaries to `main`.
 
 ## Release change history
 
