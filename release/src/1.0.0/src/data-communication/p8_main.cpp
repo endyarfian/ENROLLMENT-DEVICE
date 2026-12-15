@@ -273,7 +273,6 @@ void noteDashboardActivity() {
 void drawEnrollmentScreen(const char *state, const char *fingerPosition = "RIGHT_THUMB") {
   if (!deviceStatus.oledReady) return;
   const bool isLeftThumb = strcmp(fingerPosition, "LEFT_THUMB") == 0;
-  const char *side = isLeftThumb ? "LEFT" : "RIGHT";
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
