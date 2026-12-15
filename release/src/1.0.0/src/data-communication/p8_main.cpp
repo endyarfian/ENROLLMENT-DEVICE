@@ -430,12 +430,6 @@ void processReceivedLine(const String &line) {
     return;
   }
 
-  if (requestCommandIs(line, "ENROLL_CANCEL") &&
-      AtomicProtocol::isTemporaryTemplateCleanupPending()) {
-    emitError("TEMPORARY_TEMPLATE_CLEANUP_REQUIRED", line);
-    return;
-  }
-
   String temporaryStateResponse;
   if (AtomicProtocol::handleTemporaryTemplateState(
           line, temporaryStateResponse, session.isActive())) {
@@ -488,9 +482,10 @@ void processReceivedLine(const String &line) {
   }
 
   if (requestCommandIs(line, "ENROLL_COMMIT") && responseIsSuccessful(response)) {
-    // Keep the prepared slot reservation alive until the database confirms
-    // persistence and ENROLL_DELETE_TEMPORARY verifies sensor-side cleanup.
+    // The committed slot is now tracked independently in NVS. Release the
+    // active capture preparation so the next finger can reserve another slot.
     AtomicProtocol::resetFingerprintCapture();
+    AtomicProtocol::resetEnrollmentPreparation();
   }
   if (requestCommandIs(line, "ENROLL_COMMIT") &&
       responseHasErrorCode(response, "FINGERPRINTS_DO_NOT_MATCH")) {
