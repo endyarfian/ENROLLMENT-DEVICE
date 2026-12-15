@@ -869,3 +869,13 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Latest CI artifact: `ATOMIC-ENROLLMENT-DEVICE-1.0.0`, 287,919 bytes, artifact ID `16857044471`, available until 2027-01-14.
 - CI evidence: https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49497346205
 - The artifact is built from the latest tuning source. Hardware visual/behavioral verification remains pending user test; no upload or sensor persistent action was performed by the assistant.
+
+
+## 2026-12-15 — USB handshake, touch-duration and idle emoji refinement
+
+- OLED USB state now follows the authorized protocol session: it remains `waiting for USB` until a valid HELLO request/response activates the session, then shows `USB connected`. A confirmed session detach returns it to waiting.
+- Touch reactions are classified by duration: shorter than 500 ms is a tap; 500–999 ms is neutral; 1,000 ms or longer restores idle status while held. Reactions are registered on release, preventing a long hold from being counted as repeated taps.
+- Repeated short taps remain five taps in a rolling 10-second window; angry/furious/irritated reaction duration remains 3.5 seconds.
+- After 30 seconds idle, happy plays first, followed by random evil, giggle, laughing, scared, sick, sleepy, smile, sneeze, squint and weeping animations at 10 FPS.
+- Added runtime PROGMEM headers for the eight missing idle emoji assets. A touch that wakes sleep remains suppressed until release and only restores idle status.
+- Source committed directly to `main`; CI and physical behavior verification are pending. No firmware upload or persistent R503 template operation was performed. Slots 1 and 2 remain protected; root `default_envs=p6` remains unchanged.

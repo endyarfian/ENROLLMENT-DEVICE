@@ -19,6 +19,14 @@
 #include "../emoji/runtime_angry.h"
 #include "../emoji/runtime_furious.h"
 #include "../emoji/runtime_irritated.h"
+#include "../emoji/runtime_evil.h"
+#include "../emoji/runtime_laughing.h"
+#include "../emoji/runtime_scared.h"
+#include "../emoji/runtime_sick.h"
+#include "../emoji/runtime_sleepy.h"
+#include "../emoji/runtime_sneeze.h"
+#include "../emoji/runtime_squint.h"
+#include "../emoji/runtime_weeping.h"
 #include "pin_config.h"
 #include "protocol_handler.h"
 #include "template_export_service.h"
@@ -68,11 +76,18 @@ uint32_t successScreenStartedAt = 0;
 bool displaySleeping = false;
 bool lastUsbConnected = false;
 bool suppressTouchReactionUntilLift = false;
+bool touchPressActive = false;
+bool longTouchHandled = false;
+uint32_t touchPressedAt = 0;
+constexpr uint32_t SHORT_TOUCH_MAX_MS = 500;
+constexpr uint32_t LONG_TOUCH_MIN_MS = 1000;
 
 const EmojiAnimation IDLE_EMOJIS[] = {
-  {emojiSmileFrames, emojiSmileFrameCount},
-  {emojiGiggleFrames, emojiGiggleFrameCount},
-  {emojiHappyFrames, emojiHappyFrameCount}
+  {emojiEvilFrames, emojiEvilFrameCount}, {emojiGiggleFrames, emojiGiggleFrameCount},
+  {emojiLaughingFrames, emojiLaughingFrameCount}, {emojiScaredFrames, emojiScaredFrameCount},
+  {emojiSickFrames, emojiSickFrameCount}, {emojiSleepyFrames, emojiSleepyFrameCount},
+  {emojiSmileFrames, emojiSmileFrameCount}, {emojiSneezeFrames, emojiSneezeFrameCount},
+  {emojiSquintFrames, emojiSquintFrameCount}, {emojiWeepingFrames, emojiWeepingFrameCount}
 };
 const EmojiAnimation AFFECTION_EMOJIS[] = {
   {emojiLoveFrames, emojiLoveFrameCount},
@@ -146,7 +161,7 @@ void drawIdleStatus() {
   oled.setTextSize(1);
   drawCenteredText("A.T.O.M", 1);
   drawCenteredText("ENROLLMENT DEVICE", 17);
-  drawCenteredText(HWCDC::isPlugged() ? "USB connected" : "waiting for USB", 34);
+  drawCenteredText(session.isActive() ? "USB connected" : "waiting for USB", 34);
   drawCenteredText(deviceStatus.sensorReady ? "sensor : ready" : "sensor : error", 50);
   oled.display();
   displayScene = DisplayScene::IDLE_STATUS;
@@ -193,24 +208,50 @@ void startTouchReaction(uint32_t now) {
   }
 }
 
-void recordIdleTouch(uint32_t now) {
+void wakeIdleDisplay(bool touchWake = false);
+
+void beginIdleTouch(uint32_t now) {
   lastActivityAt = now;
-  if (displaySleeping) {
-    suppressTouchReactionUntilLift = true;
-    displaySleeping = false;
-    if (deviceStatus.oledReady) {
-      oled.ssd1306_command(SSD1306_DISPLAYON);
-      deviceStatus.displayAwake = true;
-    }
-    AtomicProtocol::wakeR503LedFeedback(finger);
-    drawIdleStatus();
+  if (displaySleeping) { wakeIdleDisplay(true); return; }
+  if (suppressTouchReactionUntilLift || enrollmentUiActive || successScreenActive) return;
+  touchPressActive = true;
+  touchPressedAt = now;
+  longTouchHandled = false;
+}
+
+void finishIdleTouch(uint32_t now) {
+  if (suppressTouchReactionUntilLift) {
+    suppressTouchReactionUntilLift = false;
+    touchPressActive = false;
+    longTouchHandled = false;
+    lastActivityAt = now;
     return;
   }
-  if (suppressTouchReactionUntilLift) return;
-  touchTimes[touchTimeIndex] = now == 0 ? 1 : now;
-  touchTimeIndex = static_cast<uint8_t>((touchTimeIndex + 1U) % 5U);
+  if (!touchPressActive) return;
+  const uint32_t heldMs = now - touchPressedAt;
+  touchPressActive = false;
+  lastActivityAt = now;
   if (enrollmentUiActive || successScreenActive) return;
-  startTouchReaction(now);
+  if (!longTouchHandled && heldMs < SHORT_TOUCH_MAX_MS) {
+    touchTimes[touchTimeIndex] = now == 0 ? 1 : now;
+    touchTimeIndex = static_cast<uint8_t>((touchTimeIndex + 1U) % 5U);
+    startTouchReaction(now);
+  } else if (!longTouchHandled) {
+    touchReactionActive = false;
+    touchMood = TouchMood::NONE;
+    drawIdleStatus();
+  }
+  longTouchHandled = false;
+}
+
+void serviceTouchHold(uint32_t now) {
+  if (!touchPressActive || longTouchHandled || suppressTouchReactionUntilLift ||
+      enrollmentUiActive || successScreenActive) return;
+  if (now - touchPressedAt < LONG_TOUCH_MIN_MS) return;
+  longTouchHandled = true;
+  touchReactionActive = false;
+  touchMood = TouchMood::NONE;
+  drawIdleStatus();
 }
 
 void wakeIdleDisplay(bool touchWake = false) {
@@ -266,7 +307,7 @@ void serviceEmojiAnimation(uint32_t now) {
 }
 
 void serviceIdleUi(uint32_t now) {
-  const bool usbConnected = HWCDC::isPlugged();
+  const bool usbConnected = session.isActive();
   if (usbConnected != lastUsbConnected) {
     lastUsbConnected = usbConnected;
     if (!displaySleeping && displayScene == DisplayScene::IDLE_STATUS &&
@@ -274,6 +315,7 @@ void serviceIdleUi(uint32_t now) {
   }
   if (displaySleeping || enrollmentUiActive || successScreenActive) return;
 
+  serviceTouchHold(now);
   if (touchReactionActive && static_cast<int32_t>(now - touchReactionUntil) >= 0) {
     touchReactionActive = false;
     touchMood = TouchMood::NONE;
@@ -419,10 +461,11 @@ void processReceivedLine(const String &line) {
     if (helloResponse.length() > 0) Serial.println(helloResponse);
 
     if (session.activateAfterSuccessfulHello(line, helloResponse)) {
-      // Preserve any pending temporary-template slot across USB session reconnects.
+      lastUsbConnected = true;
       AtomicProtocol::resetFingerprintCapture();
       events.resetSessionEvents();
       events.serviceHandshakeEvents(deviceStatus);
+      if (!enrollmentUiActive && !successScreenActive) drawIdleStatus();
     }
     return;
   }
@@ -565,6 +608,7 @@ void handleUsbConnectionState() {
   if (now - usbAbsentSince < USB_DETACH_DEBOUNCE_MS) return;
 
   session.deactivate();
+  if (!enrollmentUiActive && !successScreenActive) drawIdleStatus();
   AtomicProtocol::resetTemplateExportCache();
   usbAbsenceTiming = false;
   // Do not discard the temporary slot reservation on USB detach: if SQL has
@@ -659,8 +703,8 @@ void pollFingerPresence() {
   const bool currentPresent = (result == FINGERPRINT_OK);
   deviceStatus.fingerStateKnown = true;
   deviceStatus.fingerPresent = currentPresent;
-  if (!currentPresent) suppressTouchReactionUntilLift = false;
-  if (currentPresent && !previousPresent) recordIdleTouch(now);
+  if (currentPresent && !previousPresent) beginIdleTouch(now);
+  if (!currentPresent && previousPresent) finishIdleTouch(now);
   AtomicProtocol::updateR503LedFeedback(finger, currentPresent, now);
   AtomicProtocol::observeFingerprintPresence(true, currentPresent);
   const bool fingerprintEventsEnabled =

@@ -69,3 +69,14 @@ Add each accepted tuning, improvement, and bug fix here. Keep entries specific a
 - Expiration: 2027-01-14
 - The binary is available as a GitHub Actions artifact; it has not been copied into this directory and has not been uploaded to physical hardware.
 - Hardware animation, touch reaction, GPIO6 wake, sleep/wake, and enrollment regression remain to be verified by the user.
+
+
+### 2026-12-15 — USB handshake, touch-duration and idle emoji refinement
+
+| Date | Type | Description | Verification |
+| --- | --- | --- | --- |
+| 2026-12-15 | USB connection state | OLED stays at waiting for USB until HELLO handshake succeeds; USB connected reflects the active protocol session. | Source committed; CI and hardware verification pending |
+| 2026-12-15 | Touch duration | Short tap <500 ms triggers affection; 500–999 ms is neutral; hold ≥1,000 ms returns to idle status. Five short taps/10 s trigger angry/furious/irritated for 3.5 s. | Source committed; hardware verification pending |
+| 2026-12-15 | Idle emoji sequence | Happy is the first animation after 30 s idle, followed by random evil, giggle, laughing, scared, sick, sleepy, smile, sneeze, squint and weeping at 10 FPS. Added runtime PROGMEM headers. | Source committed; PlatformIO CI pending |
+
+No firmware has been uploaded to the ESP32-C3. No persistent R503 template operation was performed. Root default environment remains p6.
