@@ -12,5 +12,9 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
                               Adafruit_Fingerprint &finger,
                               const DeviceStatus &status,
                               bool protocolSessionActive);
+bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
+                                     Adafruit_Fingerprint &finger,
+                                     const DeviceStatus &status,
+                                     bool protocolSessionActive);
 
 } // namespace AtomicProtocol
