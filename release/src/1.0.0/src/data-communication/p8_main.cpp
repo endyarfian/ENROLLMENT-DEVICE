@@ -414,6 +414,7 @@ void setup() {
   const uint32_t startedAt = millis();
   while (!Serial && (millis() - startedAt) < 8000UL) delay(10);
   initializeHardware();
+  AtomicProtocol::restoreTemporaryTemplateRecoveryState();
 }
 
 void loop() {
