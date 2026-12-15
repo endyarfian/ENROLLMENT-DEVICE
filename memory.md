@@ -940,3 +940,5 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Current Node API source (including the metadata-only batch recovery lookup and Express route-param type fix) passed typecheck and production build in run `49522572082`.
 - Run `49522572082` firmware job was still running at the time of the latest poll; the exact current firmware source had already passed in run `49521754692`.
 - Therefore automated component build checks are PASS. P8.8 end-to-end XAMPP transaction, actual ESP32-C3/R503 operation, cleanup recovery and negative tests remain pending user verification. No firmware upload or physical sensor persistent operation was performed by assistant.
+
+- Follow-up: full GitHub Actions run `49522572082` completed successfully with all three jobs PASS (ESP32-C3 P8 PlatformIO, React production build, API typecheck/build). This is the complete automated CI result for the batch source revision tested in that run. P8.8 hardware and XAMPP regression remains pending.
