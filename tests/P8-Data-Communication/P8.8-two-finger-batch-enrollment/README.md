@@ -52,8 +52,10 @@ Both fingers are equal authentication credentials. RIGHT_THUMB is the required c
 
 ## Negative and recovery tests
 
-- **Right-thumb mismatch:** reset/retry only RIGHT_THUMB; do not create database rows.
-- **Left-thumb mismatch:** retain the already captured RIGHT_THUMB temporary slot and its browser buffer; retry only LEFT_THUMB.
+- **Right-thumb mismatch:** fail and cancel the entire enrollment session. Delete the active temporary slot (if created), verify it empty, clear all browser biometric buffers and operator/session metadata, and return to idle with Start Enrollment enabled. No database rows may be created.
+- **Left-thumb mismatch after RIGHT_THUMB passed:** fail and cancel the entire enrollment session. Delete BOTH the right-thumb temporary template and the active left-thumb slot if it contains a template; verify every tracked slot empty, clear both browser buffers and operator/session metadata, and return to idle with Start Enrollment enabled. No database rows may be created.
+- **Mismatch cleanup failure:** do not enable Start Enrollment while any temporary slot may remain occupied. Keep recovery available, retry cleanup, and enable Start only after every authorized temporary slot is verified empty.
+- **Recovery control placement:** verify Recover temporary templates is grouped with the enrollment action buttons and does not appear as a detached full-width action below the button row.
 - **Cancel after right capture:** clear the active preparation, delete the right temporary slot, verify empty, and create no database row.
 - **Cancel after both captures:** delete both temporary slots and verify each empty; create no database row.
 - **Database validation/SQL failure:** transaction must roll back operator, both templates and batch audit event. Both sensor slots remain available for retry.
@@ -63,6 +65,7 @@ Both fingers are equal authentication credentials. RIGHT_THUMB is the required c
 - **USB disconnect after capture:** reconnect, inspect NVS-backed temporary slot list, recover/export each committed template, and continue the batch flow.
 - **Protected slots:** verify slot 1 and slot 2 are never selected, overwritten or deleted.
 - **One template missing:** API must reject the batch and create no partial operator/template records.
+- **Capture mismatch on either finger:** must cancel the whole session, never retry only the current finger or preserve the previously captured finger.
 
 ## SQL metadata-only verification
 
