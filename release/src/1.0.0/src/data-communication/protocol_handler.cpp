@@ -81,7 +81,8 @@ void addCapabilities(JsonObject data) {
   features.add("chunked_usb_transfer");
 
   data["fingerprint_template_read"] = true;
-  data["fingerprint_template_write"] = false;
+  data["fingerprint_template_write"] = true;
+  data["fingerprint_template_write_scope"] = "temporary_enrollment_slot_only";
   data["fingerprint_template_delete"] = true;
   data["fingerprint_template_delete_scope"] = "temporary_enrollment_slot_only";
   data["template_slot_status_read"] = true;
