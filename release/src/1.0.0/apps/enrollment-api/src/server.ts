@@ -419,6 +419,37 @@ app.post("/api/v1/enrollments/batch", async (req: Request, res: Response, next: 
   }
 });
 
+app.get("/api/v1/enrollments/batch/:requestId", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const requestId = req.params.requestId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      res.status(400).json({ error: { code: "INVALID_REQUEST_ID", message: "Batch request ID must be a UUID." } });
+      return;
+    }
+    const [auditRows] = await pool.execute(
+      "SELECT operator_id FROM enrollment_audit_logs WHERE request_id = ? AND event_type = 'ENROLLMENT_BATCH_STORED' LIMIT 1",
+      [requestId],
+    );
+    const audit = (auditRows as Array<{ operator_id: number | string | null }>)[0];
+    if (audit?.operator_id === null || audit?.operator_id === undefined) {
+      res.status(404).json({ error: { code: "BATCH_NOT_FOUND", message: "No committed batch matches this request ID." } });
+      return;
+    }
+    const operatorId = String(audit.operator_id);
+    const [operatorRows] = await pool.execute(
+      "SELECT CAST(id AS CHAR) AS id, operator_name AS name, sim_valid_until, status, enrollment_status, (SELECT COUNT(*) FROM biometric_templates WHERE operator_id = enrollment_operators.id) AS fingerprint_count FROM enrollment_operators WHERE id = ?",
+      [operatorId],
+    );
+    const [templateRows] = await pool.execute(
+      "SELECT CAST(id AS CHAR) AS id, finger_position, sensor_model, template_format AS format, template_length AS length, HEX(sha256) AS sha256, crc32, source_device_id, source_slot FROM biometric_templates WHERE operator_id = ? ORDER BY FIELD(finger_position, 'RIGHT_THUMB', 'LEFT_THUMB')",
+      [operatorId],
+    );
+    res.json({ data: { request_id: requestId, operator: (operatorRows as unknown[])[0], templates: templateRows, idempotent_replay: true } });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/v1/enrollments", async (_req, res, next) => {
   try {
     const [rows] = await pool.execute(
