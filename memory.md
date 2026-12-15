@@ -1013,3 +1013,14 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Relevant commits on `main`: `bd1b8f2` (consolidated assets), `3da5228` (P8.8 OLED integration), `6188154` (OLED asset documentation).
 - This change is intended to affect OLED presentation only; P8.8 USB protocol, R503 enrollment flow, database persistence, and temporary-template cleanup were not intentionally changed.
 - **Verification status:** GitHub Actions workflow runs were not found for the latest documentation commit at time of inspection. Do not claim compilation or hardware display verification. Require a fresh P8 build and user-run physical OLED verification before treating the visual integration as validated.
+
+
+## 2026-12-15 — Named 1.0.0 release build environment
+
+- User considers the current P8.8 workflow stable and ready to enter release verification, and requested the final build codename/environment to be `1.0.0` so the local command is `pio run -e 1.0.0`.
+- Added `[env:1.0.0]` to `release/src/1.0.0/platformio.ini`, using the same libraries and source filter as `[env:p8]` (P7 support modules plus `src/data-communication/`, excluding P7 entry point/protocol handler duplicates).
+- Retained `[env:p8]` as a development/regression alias. Did not change root `platformio.ini` or either `default_envs = p6` setting.
+- Updated GitHub Actions `.github/workflows/release-1.0.0-build.yml` to build with `pio run -d release/src/1.0.0 -e 1.0.0` and stage `release/src/1.0.0/.pio/build/1.0.0/firmware.bin`.
+- Updated README, release README, development/status/test-history docs and release build record to use the named environment.
+- Release command from workspace: `cd release/src/1.0.0; pio run -e 1.0.0`.
+- Important distinction: naming the environment is not the same as publishing a Git tag or confirming a release binary. CI must pass for the new environment; OLED asset integration must be build-verified, and the user still performs physical regression/upload. Do not upload firmware without fresh explicit authorization.
