@@ -167,6 +167,13 @@ bool handleEnrollmentPreparation(const String &line, String &responseLine,
   return true;
 }
 
+bool restorePreparedEnrollmentSlot(uint16_t slot) {
+  if (slot < 3 || slot > MAX_PROTOCOL_SLOT) return false;
+  prepared = true;
+  preparedSlot = slot;
+  return true;
+}
+
 void resetEnrollmentPreparation() {
   prepared = false;
   preparedSlot = 0;
