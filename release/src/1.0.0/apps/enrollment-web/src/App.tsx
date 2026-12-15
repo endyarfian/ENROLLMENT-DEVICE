@@ -1,0 +1,447 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EnrollmentSerialClient, type DeviceIdentity, type ProtocolEvent } from "./lib/protocol";
+import { exportStoredTemplate, type VerifiedTemplate } from "./lib/templateExport";
+import { createEnrollment, encodeTemplateBase64, type CreateEnrollmentResult } from "./lib/api";
+
+type SlotState = { slot: number; occupied: boolean };
+type LogEntry = { id: number; time: string; message: string };
+
+export default function App() {
+  const clientRef = useRef<EnrollmentSerialClient | null>(null);
+  const templateRef = useRef<VerifiedTemplate | null>(null);
+  const logSequence = useRef(0);
+
+  const [connected, setConnected] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [device, setDevice] = useState<DeviceIdentity | null>(null);
+  const [templateCount, setTemplateCount] = useState<number | null>(null);
+  const [slots, setSlots] = useState<SlotState[]>([]);
+  const [nextSlot, setNextSlot] = useState<number | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState("1");
+  const [operatorName, setOperatorName] = useState("");
+  const [simValidUntil, setSimValidUntil] = useState("");
+  const [verified, setVerified] = useState<Omit<VerifiedTemplate, "bytes"> | null>(null);
+  const [savedEnrollment, setSavedEnrollment] = useState<CreateEnrollmentResult | null>(null);
+  const [notice, setNotice] = useState("Hubungkan Enrollment Device melalui USB untuk memulai.");
+  const [noticeKind, setNoticeKind] = useState<"info" | "success" | "error">("info");
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+
+  const appendLog = useCallback((message: string) => {
+    const entry = {
+      id: ++logSequence.current,
+      time: new Date().toLocaleTimeString("id-ID"),
+      message
+    };
+    setLogs((current) => [...current.slice(-79), entry]);
+  }, []);
+
+  const clearTemplate = useCallback(() => {
+    if (templateRef.current) templateRef.current.bytes.fill(0);
+    templateRef.current = null;
+    setVerified(null);
+    setSavedEnrollment(null);
+  }, []);
+
+  const onDeviceEvent = useCallback((event: ProtocolEvent) => {
+    if (event.event === "DEVICE_READY") setNotice("Perangkat siap.");
+  }, []);
+
+  const refreshDevice = useCallback(async (client: EnrollmentSerialClient) => {
+    const info = await client.sendCommand<DeviceIdentity>("GET_INFO");
+    setDevice(info.data);
+
+    const count = await client.sendCommand<{ template_count: number }>("GET_TEMPLATE_COUNT");
+    setTemplateCount(count.data.template_count);
+
+    const next = await client.sendCommand<{ available: boolean; slot: number | null }>(
+      "GET_NEXT_AVAILABLE_SLOT"
+    );
+    setNextSlot(next.data.available ? next.data.slot : null);
+
+    const slotResults: SlotState[] = [];
+    for (const slot of [1, 2, 3]) {
+      const response = await client.sendCommand<{ slot: number; occupied: boolean }>(
+        "GET_TEMPLATE_INFO",
+        { slot }
+      );
+      slotResults.push({ slot: response.data.slot, occupied: response.data.occupied });
+    }
+    setSlots(slotResults);
+    if (slotResults.some((item) => item.slot === Number(selectedSlot) && item.occupied)) {
+      // Keep the user's selected occupied slot.
+    } else {
+      const firstOccupied = slotResults.find((item) => item.occupied);
+      if (firstOccupied) setSelectedSlot(String(firstOccupied.slot));
+    }
+  }, [selectedSlot]);
+
+  const disconnect = useCallback(async () => {
+    clearTemplate();
+    setSessionReady(false);
+    setConnected(false);
+    setDevice(null);
+    setTemplateCount(null);
+    setSlots([]);
+    setNextSlot(null);
+    const client = clientRef.current;
+    clientRef.current = null;
+    if (client) await client.disconnect();
+    setNotice("Perangkat terputus. Buffer biometrik di memori browser telah dibersihkan.");
+    setNoticeKind("info");
+  }, [clearTemplate]);
+
+  const connect = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice("Meminta izin akses USB...");
+    setNoticeKind("info");
+    try {
+      const client = new EnrollmentSerialClient(appendLog, onDeviceEvent);
+      clientRef.current = client;
+      const identity = await client.connect();
+      setDevice(identity);
+      setConnected(true);
+      setSessionReady(true);
+      await refreshDevice(client);
+      setNotice("Handshake berhasil. Perangkat siap digunakan.");
+      setNoticeKind("success");
+    } catch (error) {
+      appendLog("CONNECT ERROR · " + (error instanceof Error ? error.message : "unknown"));
+      const client = clientRef.current;
+      clientRef.current = null;
+      if (client) await client.disconnect();
+      setConnected(false);
+      setSessionReady(false);
+      setNotice(error instanceof Error ? error.message : "Gagal menghubungkan perangkat.");
+      setNoticeKind("error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refresh = async () => {
+    const client = clientRef.current;
+    if (!client || busy) return;
+    setBusy(true);
+    try {
+      await refreshDevice(client);
+      setNotice("Status perangkat berhasil diperbarui.");
+      setNoticeKind("success");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal membaca status perangkat.");
+      setNoticeKind("error");
+      appendLog("REFRESH FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runExport = async () => {
+    const client = clientRef.current;
+    const slot = Number(selectedSlot);
+    if (!client || !sessionReady || !Number.isInteger(slot) || slot < 1) return;
+    if (!operatorName.trim() || !simValidUntil) {
+      setNotice("Isi nama operator dan tanggal berlaku SIM sebelum mengaitkan metadata.");
+      setNoticeKind("error");
+      return;
+    }
+    if (!slots.some((item) => item.slot === slot && item.occupied)) {
+      setNotice("Slot yang dipilih tidak terdeteksi berisi template.");
+      setNoticeKind("error");
+      return;
+    }
+
+    clearTemplate();
+    setBusy(true);
+    setNotice("Mengekspor template slot " + slot + " dan memvalidasi integritas...");
+    setNoticeKind("info");
+    try {
+      const result = await exportStoredTemplate(client, slot);
+      templateRef.current = result;
+      setSavedEnrollment(null);
+      setVerified({
+        metadata: result.metadata,
+        crc32Hex: result.crc32Hex,
+        sha256Hex: result.sha256Hex
+      });
+      setNotice("Export PASS · 1536 byte · CRC32 dan SHA-256 berhasil dihitung.");
+      setNoticeKind("success");
+      appendLog("EXPORT PASS · slot " + slot + " · CRC32 " + result.crc32Hex + " · SHA-256 calculated");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Export gagal.");
+      setNoticeKind("error");
+      appendLog("EXPORT FAILED · " + (error instanceof Error ? error.message : "unknown"));
+      clearTemplate();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveEnrollment = async () => {
+    const template = templateRef.current;
+    if (!template || !verified || busy) return;
+    // Use the slot recorded in the export metadata, not a later UI selection change.
+    const slot = template.metadata.slot;
+    if (!operatorName.trim() || !simValidUntil) {
+      setNotice("Isi nama operator dan tanggal berlaku SIM sebelum menyimpan.");
+      setNoticeKind("error");
+      return;
+    }
+
+    setBusy(true);
+    setNotice("Memverifikasi ulang dan menyimpan template ke database...");
+    setNoticeKind("info");
+    let templateBase64: string | null = null;
+    try {
+      templateBase64 = encodeTemplateBase64(template.bytes);
+      const result = await createEnrollment({
+        operator: {
+          name: operatorName.trim(),
+          sim_valid_until: simValidUntil
+        },
+        source: {
+          device_id: device?.device_id ?? null,
+          slot
+        },
+        template: {
+          encoding: "base64",
+          format: template.metadata.template_format,
+          length: template.bytes.length,
+          crc32: template.crc32Hex,
+          sha256: template.sha256Hex,
+          data: templateBase64
+        }
+      });
+      template.bytes.fill(0);
+      templateRef.current = null;
+      setSavedEnrollment(result);
+      setNotice("Penyimpanan database berhasil · Operator ID " + result.operator.id + " · Template ID " + result.template.id);
+      setNoticeKind("success");
+      appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · template " + result.template.id + " · slot " + slot);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal menyimpan enrollment ke database.");
+      setNoticeKind("error");
+      appendLog("DATABASE SAVE FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      templateBase64 = null;
+      setBusy(false);
+    }
+  };
+
+  const clearBiometric = () => {
+    clearTemplate();
+    setNotice("Buffer template di memori browser telah dibersihkan.");
+    setNoticeKind("success");
+    appendLog("BIOMETRIC BUFFER CLEARED");
+  };
+
+  useEffect(() => {
+    const serial = navigator.serial;
+    if (!serial) return;
+    const handleDisconnect = () => {
+      appendLog("USB device disconnect event");
+      void disconnect();
+    };
+    serial.addEventListener("disconnect", handleDisconnect);
+    return () => serial.removeEventListener("disconnect", handleDisconnect);
+  }, [appendLog, disconnect]);
+
+  useEffect(() => () => {
+    if (templateRef.current) templateRef.current.bytes.fill(0);
+    void clientRef.current?.disconnect();
+  }, []);
+
+  const canExport = connected && sessionReady && !busy &&
+    slots.some((item) => item.slot === Number(selectedSlot) && item.occupied);
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark">A</div>
+          <div>
+            <div className="brand-name">A.T.O.M.</div>
+            <div className="brand-subtitle">ACCESS TRACKING AND OPERATIONAL MONITORING</div>
+          </div>
+        </div>
+        <div className={"connection-pill " + (sessionReady ? "is-online" : "is-offline")}>
+          <span className="status-dot" />
+          {sessionReady ? "DEVICE ONLINE" : "DEVICE OFFLINE"}
+        </div>
+      </header>
+
+      <section className="page-heading">
+        <div>
+          <div className="eyebrow">ENROLLMENT DEVICE · P8.5</div>
+          <h1>Biometric enrollment</h1>
+          <p>Hubungkan perangkat, periksa template, lalu validasi ekspor fingerprint R503.</p>
+        </div>
+        <div className="protocol-tag">USB CDC <span>115200 BAUD</span></div>
+      </section>
+
+      <section className="notice-row" data-kind={noticeKind}>
+        <span className="notice-indicator" />
+        <span>{notice}</span>
+      </section>
+
+      <div className="main-grid">
+        <section className="panel connection-panel">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">01 / DEVICE</div>
+              <h2>Device connection</h2>
+            </div>
+            <span className={"mini-status " + (sessionReady ? "good" : "muted-status")}>
+              {sessionReady ? "CONNECTED" : "NOT CONNECTED"}
+            </span>
+          </div>
+          <div className="device-identity">
+            <div className="device-icon">USB</div>
+            <div className="device-copy">
+              <strong>{device?.device_type ?? "ATOMIC_ENROLLMENT_DEVICE"}</strong>
+              <span>{device ? device.hardware + " · Firmware " + device.firmware_version : "ESP32-C3 · R503"}</span>
+            </div>
+          </div>
+          <div className="button-row">
+            {!connected ? (
+              <button className="button primary" onClick={connect} disabled={busy}>
+                {busy ? "Connecting..." : "Connect USB device"}
+              </button>
+            ) : (
+              <>
+                <button className="button secondary" onClick={() => void refresh()} disabled={busy}>
+                  Refresh status
+                </button>
+                <button className="button danger" onClick={() => void disconnect()} disabled={busy}>
+                  Disconnect
+                </button>
+              </>
+            )}
+          </div>
+          <div className="device-meta">
+            <div><span>Protocol</span><strong>{device?.protocol_version ?? "—"}</strong></div>
+            <div><span>Device ID</span><strong>{device?.device_id ?? "Not provisioned"}</strong></div>
+            <div><span>Device state</span><strong>{device?.state ?? "—"}</strong></div>
+          </div>
+        </section>
+
+        <section className="panel database-panel">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">02 / SENSOR</div>
+              <h2>Fingerprint database</h2>
+            </div>
+            <span className="read-only-tag">READ ONLY</span>
+          </div>
+          <div className="metric">
+            <div className="metric-number">{templateCount === null ? "—" : templateCount}</div>
+            <div><strong>Stored templates</strong><span>R503 internal library</span></div>
+          </div>
+          <div className="slot-list">
+            {slots.map((item) => (
+              <div className="slot-row" key={item.slot}>
+                <span>Slot {String(item.slot).padStart(2, "0")}</span>
+                <span className={item.occupied ? "slot-occupied" : "slot-empty"}>
+                  <i />{item.occupied ? "Occupied" : "Empty"}
+                </span>
+              </div>
+            ))}
+            {!connected && <div className="empty-hint">Connect perangkat untuk membaca status slot.</div>}
+          </div>
+          <div className="next-slot">Next available slot <strong>{nextSlot ?? "—"}</strong></div>
+        </section>
+
+        <section className="panel export-panel">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">03 / TEMPLATE EXPORT</div>
+              <h2>Export stored fingerprint</h2>
+            </div>
+            <span className="read-only-tag">NON-DESTRUCTIVE</span>
+          </div>
+          <p className="panel-description">Template dibaca dari slot R503 yang sudah terisi. Firmware mengirim 4 chunk × 384 byte melalui USB.</p>
+          <div className="export-controls">
+            <label>
+              <span>Fingerprint slot</span>
+              <select value={selectedSlot} onChange={(event) => setSelectedSlot(event.target.value)} disabled={!connected || busy}>
+                {slots.filter((item) => item.occupied).map((item) => (
+                  <option key={item.slot} value={item.slot}>Slot {item.slot}</option>
+                ))}
+                {!slots.some((item) => item.occupied) && <option value="1">No occupied slot</option>}
+              </select>
+            </label>
+            <button className="button primary export-button" onClick={() => void runExport()} disabled={!canExport}>
+              {busy ? "Processing..." : "Export & verify"}
+            </button>
+          </div>
+          <div className="integrity-grid">
+            <div><span>Template size</span><strong>1536 <small>bytes</small></strong></div>
+            <div><span>Transfer chunks</span><strong>4 <small>× 384 B</small></strong></div>
+            <div><span>Format</span><strong>R503 v1</strong></div>
+          </div>
+          {verified && (
+            <div className="verification-result">
+              <div className="verification-title"><span className="check-icon">✓</span> Integrity verified</div>
+              <div className="hash-row"><span>CRC32</span><code>{verified.crc32Hex}</code></div>
+              <div className="hash-row"><span>SHA-256</span><code>{verified.sha256Hex}</code></div>
+              {savedEnrollment ? (
+                <div className="metadata-note">Tersimpan di database · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
+              ) : (
+                <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy || !templateRef.current}>
+                  {busy ? "Saving..." : "Save enrollment to database"}
+                </button>
+              )}
+              <button className="button danger-outline" onClick={clearBiometric} disabled={busy}>Clear biometric buffer</button>
+            </div>
+          )}
+        </section>
+
+        <section className="panel operator-panel">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">04 / OPERATOR METADATA</div>
+              <h2>Operator information</h2>
+            </div>
+            <span className="optional-tag">LOCAL FORM</span>
+          </div>
+          <p className="panel-description">Metadata operator dikirim ke backend lokal ketika kamu menekan Save enrollment setelah template berhasil diverifikasi.</p>
+          <div className="form-grid">
+            <label className="full-field">
+              <span>Operator name</span>
+              <input value={operatorName} onChange={(event) => setOperatorName(event.target.value)} placeholder="Masukkan nama operator" maxLength={120} />
+            </label>
+            <label className="full-field">
+              <span>SIM valid until</span>
+              <input type="date" value={simValidUntil} onChange={(event) => setSimValidUntil(event.target.value)} />
+            </label>
+          </div>
+          <div className="metadata-note">Data hanya disimpan setelah template berhasil diekspor dan tombol Save enrollment ditekan.</div>
+        </section>
+      </div>
+
+      <section className="panel log-panel">
+        <div className="panel-heading">
+          <div>
+            <div className="eyebrow">DIAGNOSTICS</div>
+            <h2>Protocol activity</h2>
+          </div>
+          <button className="text-button" onClick={() => setLogs([])}>Clear log</button>
+        </div>
+        <div className="log-list" aria-live="polite">
+          {logs.length === 0 ? <div className="empty-hint">Belum ada aktivitas.</div> : logs.map((entry) => (
+            <div className="log-entry" key={entry.id}>
+              <time>{entry.time}</time><span>{entry.message}</span>
+            </div>
+          ))}
+        </div>
+        <div className="security-footnote">Biometric payload tidak ditampilkan di log. Buffer template hanya berada di RAM browser dan dibersihkan saat disconnect atau saat pengguna menekan Clear biometric buffer.</div>
+      </section>
+
+      <footer className="footer">
+        <span>A.T.O.M. · Access Tracking and Operational Monitoring</span>
+        <span>P8.5 DEVELOPMENT BUILD · PROTOCOL 1.0</span>
+      </footer>
+    </main>
+  );
+}
