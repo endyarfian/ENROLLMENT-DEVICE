@@ -23,6 +23,9 @@ export default function App() {
   const [simValidUntil, setSimValidUntil] = useState("");
   const [verified, setVerified] = useState<Omit<VerifiedTemplate, "bytes"> | null>(null);
   const [savedEnrollment, setSavedEnrollment] = useState<CreateEnrollmentResult | null>(null);
+  const [enrollmentStarted, setEnrollmentStarted] = useState(false);
+  const [preparedSlot, setPreparedSlot] = useState<number | null>(null);
+  const [captureComplete, setCaptureComplete] = useState(false);
   const [notice, setNotice] = useState("Hubungkan Enrollment Device melalui USB untuk memulai.");
   const [noticeKind, setNoticeKind] = useState<"info" | "success" | "error">("info");
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -137,52 +140,138 @@ export default function App() {
     }
   };
 
-  const runExport = async () => {
+  const startEnrollment = async () => {
     const client = clientRef.current;
-    const slot = Number(selectedSlot);
-    if (!client || !sessionReady || !Number.isInteger(slot) || slot < 1) return;
-    if (!operatorName.trim() || !simValidUntil) {
-      setNotice("Isi nama operator dan tanggal berlaku SIM sebelum mengaitkan metadata.");
+    if (!client || !sessionReady || busy || enrollmentStarted) return;
+    setBusy(true);
+    setNotice("Starting enrollment session...");
+    setNoticeKind("info");
+    try {
+      const response = await client.sendCommand<{ prepared: boolean; slot: number; persistent: boolean }>("ENROLL_PREPARE");
+      if (!response.data.prepared || response.data.persistent !== false || response.data.slot < 3) {
+        throw new Error("Perangkat tidak memberikan slot temporary yang aman.");
+      }
+      setPreparedSlot(response.data.slot);
+      setSelectedSlot(String(response.data.slot));
+      setEnrollmentStarted(true);
+      setCaptureComplete(false);
+      clearTemplate();
+      setNotice("Enrollment started. Isi metadata operator sebelum fingerprint capture.");
+      setNoticeKind("success");
+      appendLog("ENROLLMENT STARTED · temporary slot " + response.data.slot);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal memulai enrollment.");
       setNoticeKind("error");
-      return;
+      appendLog("ENROLLMENT START FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
     }
-    if (!slots.some((item) => item.slot === slot && item.occupied)) {
-      setNotice("Slot yang dipilih tidak terdeteksi berisi template.");
+  };
+
+  const waitForFingerState = async (client: EnrollmentSerialClient, expected: boolean) => {
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
+      const status = await client.sendCommand<{ finger_present: boolean | null }>("GET_STATUS", {}, 5000);
+      if (status.data.finger_present === expected) return;
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+    }
+    throw new Error(expected
+      ? "Waktu habis menunggu jari menyentuh sensor."
+      : "Waktu habis menunggu jari diangkat dari sensor.");
+  };
+
+  const runGuidedCapture = async () => {
+    const client = clientRef.current;
+    if (!client || !enrollmentStarted || !preparedSlot || busy || captureComplete) return;
+    if (!operatorName.trim() || !simValidUntil) {
+      setNotice("Isi nama operator dan tanggal berlaku SIM sebelum fingerprint capture.");
       setNoticeKind("error");
       return;
     }
 
     clearTemplate();
     setBusy(true);
-    setNotice("Mengekspor template slot " + slot + " dan memvalidasi integritas...");
+    setNotice("Place your right thumb on the sensor.");
     setNoticeKind("info");
     try {
-      const result = await exportStoredTemplate(client, slot);
+      await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_first" });
+      await waitForFingerState(client, true);
+      await client.sendCommand("ENROLL_CAPTURE_FIRST");
+      setNotice("Lift your right thumb from the sensor.");
+      await client.sendCommand("ENROLL_UI_STATE", { state: "lift_first" });
+      await waitForFingerState(client, false);
+
+      setNotice("Place your right thumb again on the sensor.");
+      await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_second" });
+      await waitForFingerState(client, true);
+      await client.sendCommand("ENROLL_CAPTURE_SECOND");
+      const commit = await client.sendCommand<{ stored: boolean; slot: number; temporary: boolean }>("ENROLL_COMMIT");
+      if (!commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
+        throw new Error("Temporary fingerprint template was not committed safely.");
+      }
+
+      setNotice("Fingerprint matched. Verifying template transfer...");
+      const result = await exportStoredTemplate(client, preparedSlot);
       templateRef.current = result;
-      setSavedEnrollment(null);
       setVerified({
         metadata: result.metadata,
         crc32Hex: result.crc32Hex,
         sha256Hex: result.sha256Hex
       });
-      setNotice("Export PASS · 1536 byte · CRC32 dan SHA-256 berhasil dihitung.");
+      setCaptureComplete(true);
+      setNotice("Fingerprint captured and matched. Save to database to complete enrollment.");
       setNoticeKind("success");
-      appendLog("EXPORT PASS · slot " + slot + " · CRC32 " + result.crc32Hex + " · SHA-256 calculated");
+      appendLog("CAPTURE + MATCH PASS · temporary slot " + preparedSlot + " · CRC32 " + result.crc32Hex);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Export gagal.");
+      setNotice(error instanceof Error ? error.message : "Fingerprint capture failed.");
       setNoticeKind("error");
-      appendLog("EXPORT FAILED · " + (error instanceof Error ? error.message : "unknown"));
-      clearTemplate();
+      appendLog("GUIDED CAPTURE FAILED · " + (error instanceof Error ? error.message : "unknown"));
     } finally {
       setBusy(false);
     }
   };
 
+  const cleanupTemporaryTemplate = async (slot: number) => {
+    const client = clientRef.current;
+    if (!client) throw new Error("USB device is disconnected; reconnect before sensor cleanup.");
+    const cleanup = await client.sendCommand<{ deleted: boolean; verified_empty: boolean; slot: number }>(
+      "ENROLL_DELETE_TEMPORARY", { slot }, 10000
+    );
+    if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
+      throw new Error("Database saved, but temporary sensor-template deletion was not verified.");
+    }
+    await client.sendCommand("ENROLL_UI_STATE", { state: "success" });
+    if (templateRef.current) templateRef.current.bytes.fill(0);
+    templateRef.current = null;
+    setVerified(null);
+    setCaptureComplete(false);
+    setEnrollmentStarted(false);
+    setPreparedSlot(null);
+    setSavedEnrollment(null);
+    appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
+    await refreshDevice(client);
+    setNotice("Enrollment success.");
+    setNoticeKind("success");
+  };
   const saveEnrollment = async () => {
     const template = templateRef.current;
     if (!template || !verified || busy) return;
-    // Use the slot recorded in the export metadata, not a later UI selection change.
     const slot = template.metadata.slot;
+    if (savedEnrollment) {
+      setBusy(true);
+      setNotice("Database already confirmed. Verifying sensor cleanup...");
+      setNoticeKind("info");
+      try {
+        await cleanupTemporaryTemplate(slot);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "Sensor cleanup is still pending.");
+        setNoticeKind("error");
+        appendLog("SENSOR CLEANUP PENDING · " + (error instanceof Error ? error.message : "unknown"));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!operatorName.trim() || !simValidUntil) {
       setNotice("Isi nama operator dan tanggal berlaku SIM sebelum menyimpan.");
       setNoticeKind("error");
@@ -190,20 +279,14 @@ export default function App() {
     }
 
     setBusy(true);
-    setNotice("Memverifikasi ulang dan menyimpan template ke database...");
+    setNotice("Verifying and saving template to database...");
     setNoticeKind("info");
     let templateBase64: string | null = null;
     try {
       templateBase64 = encodeTemplateBase64(template.bytes);
       const result = await createEnrollment({
-        operator: {
-          name: operatorName.trim(),
-          sim_valid_until: simValidUntil
-        },
-        source: {
-          device_id: device?.device_id ?? null,
-          slot
-        },
+        operator: { name: operatorName.trim(), sim_valid_until: simValidUntil },
+        source: { device_id: device?.device_id ?? null, slot },
         template: {
           encoding: "base64",
           format: template.metadata.template_format,
@@ -213,16 +296,16 @@ export default function App() {
           data: templateBase64
         }
       });
-      template.bytes.fill(0);
-      templateRef.current = null;
       setSavedEnrollment(result);
-      setNotice("Penyimpanan database berhasil · Operator ID " + result.operator.id + " · Template ID " + result.template.id);
-      setNoticeKind("success");
       appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · template " + result.template.id + " · slot " + slot);
+      setNotice("Database saved. Cleaning temporary fingerprint from sensor...");
+      setNoticeKind("info");
+      await cleanupTemporaryTemplate(slot);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Gagal menyimpan enrollment ke database.");
+      setNotice(error instanceof Error ? error.message : "Enrollment save or cleanup failed.");
       setNoticeKind("error");
-      appendLog("DATABASE SAVE FAILED · " + (error instanceof Error ? error.message : "unknown"));
+      appendLog((savedEnrollment ? "SENSOR CLEANUP FAILED · " : "DATABASE SAVE FAILED · ") +
+        (error instanceof Error ? error.message : "unknown"));
     } finally {
       templateBase64 = null;
       setBusy(false);
@@ -252,8 +335,10 @@ export default function App() {
     void clientRef.current?.disconnect();
   }, []);
 
-  const canExport = connected && sessionReady && !busy &&
-    slots.some((item) => item.slot === Number(selectedSlot) && item.occupied);
+  const canStartEnrollment = connected && sessionReady && !busy && !enrollmentStarted;
+  const canCapture = connected && sessionReady && enrollmentStarted && !busy &&
+    Boolean(operatorName.trim()) && Boolean(simValidUntil) && !captureComplete;
+  const canSaveEnrollment = Boolean(templateRef.current && verified) && !busy;
 
   return (
     <main className="app-shell">
@@ -273,9 +358,9 @@ export default function App() {
 
       <section className="page-heading">
         <div>
-          <div className="eyebrow">ENROLLMENT DEVICE · P8.5</div>
+          <div className="eyebrow">ENROLLMENT DEVICE · VERSION 1.0.0</div>
           <h1>Biometric enrollment</h1>
-          <p>Hubungkan perangkat, periksa template, lalu validasi ekspor fingerprint R503.</p>
+          <p>Guided two-capture enrollment with verified database persistence and temporary sensor cleanup.</p>
         </div>
         <div className="protocol-tag">USB CDC <span>115200 BAUD</span></div>
       </section>
@@ -355,30 +440,26 @@ export default function App() {
         <section className="panel export-panel">
           <div className="panel-heading">
             <div>
-              <div className="eyebrow">03 / TEMPLATE EXPORT</div>
-              <h2>Export stored fingerprint</h2>
+              <div className="eyebrow">03 / ENROLLMENT</div>
+              <h2>Guided fingerprint capture</h2>
             </div>
-            <span className="read-only-tag">NON-DESTRUCTIVE</span>
+            <span className={enrollmentStarted ? "mini-status good" : "optional-tag"}>
+              {enrollmentStarted ? "SESSION READY" : "NOT STARTED"}
+            </span>
           </div>
-          <p className="panel-description">Template dibaca dari slot R503 yang sudah terisi. Firmware mengirim 4 chunk × 384 byte melalui USB.</p>
-          <div className="export-controls">
-            <label>
-              <span>Fingerprint slot</span>
-              <select value={selectedSlot} onChange={(event) => setSelectedSlot(event.target.value)} disabled={!connected || busy}>
-                {slots.filter((item) => item.occupied).map((item) => (
-                  <option key={item.slot} value={item.slot}>Slot {item.slot}</option>
-                ))}
-                {!slots.some((item) => item.occupied) && <option value="1">No occupied slot</option>}
-              </select>
-            </label>
-            <button className="button primary export-button" onClick={() => void runExport()} disabled={!canExport}>
-              {busy ? "Processing..." : "Export & verify"}
+          <p className="panel-description">Template disimpan sementara pada slot kosong mulai slot 3. Setelah database mengonfirmasi penyimpanan, perangkat akan menghapus slot sementara dan memverifikasi slot tersebut kosong.</p>
+          <div className="button-row">
+            <button className="button primary" onClick={() => void startEnrollment()} disabled={!canStartEnrollment}>
+              Start Enrollment
+            </button>
+            <button className="button primary export-button" onClick={() => void runGuidedCapture()} disabled={!canCapture}>
+              Fingerprint Capture
             </button>
           </div>
           <div className="integrity-grid">
+            <div><span>Temporary slot</span><strong>{preparedSlot ?? "—"}</strong></div>
             <div><span>Template size</span><strong>1536 <small>bytes</small></strong></div>
-            <div><span>Transfer chunks</span><strong>4 <small>× 384 B</small></strong></div>
-            <div><span>Format</span><strong>R503 v1</strong></div>
+            <div><span>Capture</span><strong>{captureComplete ? "MATCHED" : "2 × SAME FINGER"}</strong></div>
           </div>
           {verified && (
             <div className="verification-result">
@@ -386,13 +467,17 @@ export default function App() {
               <div className="hash-row"><span>CRC32</span><code>{verified.crc32Hex}</code></div>
               <div className="hash-row"><span>SHA-256</span><code>{verified.sha256Hex}</code></div>
               {savedEnrollment ? (
-                <div className="metadata-note">Tersimpan di database · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
+                <>
+                  <div className="metadata-note">Database confirmed · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
+                  <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy}>
+                    {busy ? "Cleaning sensor..." : "Retry sensor cleanup"}
+                  </button>
+                </>
               ) : (
-                <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy || !templateRef.current}>
+                <button className="button primary" onClick={() => void saveEnrollment()} disabled={!canSaveEnrollment}>
                   {busy ? "Saving..." : "Save enrollment to database"}
                 </button>
               )}
-              <button className="button danger-outline" onClick={clearBiometric} disabled={busy}>Clear biometric buffer</button>
             </div>
           )}
         </section>
@@ -405,18 +490,18 @@ export default function App() {
             </div>
             <span className="optional-tag">LOCAL FORM</span>
           </div>
-          <p className="panel-description">Metadata operator dikirim ke backend lokal ketika kamu menekan Save enrollment setelah template berhasil diverifikasi.</p>
+          <p className="panel-description">Isi metadata setelah menekan Start Enrollment. Tombol Fingerprint Capture aktif setelah nama operator dan tanggal berlaku SIM terisi.</p>
           <div className="form-grid">
             <label className="full-field">
               <span>Operator name</span>
-              <input value={operatorName} onChange={(event) => setOperatorName(event.target.value)} placeholder="Masukkan nama operator" maxLength={120} />
+              <input value={operatorName} onChange={(event) => setOperatorName(event.target.value)} placeholder="Masukkan nama operator" maxLength={120} disabled={!enrollmentStarted || busy} />
             </label>
             <label className="full-field">
               <span>SIM valid until</span>
-              <input type="date" value={simValidUntil} onChange={(event) => setSimValidUntil(event.target.value)} />
+              <input type="date" value={simValidUntil} onChange={(event) => setSimValidUntil(event.target.value)} disabled={!enrollmentStarted || busy} />
             </label>
           </div>
-          <div className="metadata-note">Data hanya disimpan setelah template berhasil diekspor dan tombol Save enrollment ditekan.</div>
+          <div className="metadata-note">Data dikirim ke database setelah dua capture cocok. Template sensor baru dihapus setelah database mengonfirmasi penyimpanan.</div>
         </section>
       </div>
 
@@ -440,7 +525,7 @@ export default function App() {
 
       <footer className="footer">
         <span>A.T.O.M. · Access Tracking and Operational Monitoring</span>
-        <span>P8.5 DEVELOPMENT BUILD · PROTOCOL 1.0</span>
+        <span>1.0.0 TUNING BUILD · PROTOCOL 1.0</span>
       </footer>
     </main>
   );
