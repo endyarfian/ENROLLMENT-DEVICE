@@ -35,12 +35,17 @@ jobs:
         run: |
           mkdir -p release/build/1.0.0
           cp release/src/1.0.0/.pio/build/1_0_0/firmware.bin release/build/1.0.0/ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin
+          sha256sum release/build/1.0.0/ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin > release/build/1.0.0/ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin.sha256
+          printf 'Release: 1.0.0\\nPlatformIO environment: 1_0_0\\nSource commit: %s\\nBuild workflow run: %s\\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > release/build/1.0.0/BUILD-METADATA.txt
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: ATOMIC-ENROLLMENT-DEVICE-1.0.0
-          path: release/build/1.0.0/ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin
+          path: |
+            release/build/1.0.0/ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin
+            release/build/1.0.0/ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin.sha256
+            release/build/1.0.0/BUILD-METADATA.txt
           if-no-files-found: error
           retention-days: 30
 
