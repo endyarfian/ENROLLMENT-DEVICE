@@ -109,19 +109,19 @@ bool clearPersistedTemporarySlot(uint16_t slot) {
 void restoreTemporaryTemplateRecovery() {
   Preferences preferences;
   if (!preferences.begin("atom-enroll", true)) return;
-  temporaryTemplateSlots[0] = preferences.getUShort("temp_a", 0);
-  temporaryTemplateSlots[1] = preferences.getUShort("temp_b", 0);
+  const uint16_t slotA = preferences.getUShort("temp_a", 0);
+  const uint16_t slotB = preferences.getUShort("temp_b", 0);
   const uint16_t legacySlot = preferences.getUShort("temp_slot", 0);
   preferences.end();
-  if (legacySlot >= 3 && temporaryTemplateSlots[0] != legacySlot &&
-      temporaryTemplateSlots[1] != legacySlot) {
-    if (temporaryTemplateSlots[0] == 0) temporaryTemplateSlots[0] = legacySlot;
-    else if (temporaryTemplateSlots[1] == 0) temporaryTemplateSlots[1] = legacySlot;
-  }
+  temporaryTemplateSlots[0] = 0;
+  temporaryTemplateSlots[1] = 0;
   temporaryTemplateCount = 0;
-  for (uint8_t i = 0; i < 2; ++i) {
-    if (temporaryTemplateSlots[i] >= 3) ++temporaryTemplateCount;
-    else temporaryTemplateSlots[i] = 0;
+  const uint16_t candidates[] = {slotA, slotB, legacySlot};
+  for (uint8_t i = 0; i < 3; ++i) {
+    const uint16_t candidate = candidates[i];
+    if (candidate < 3 || isTemporarySlotTracked(candidate) ||
+        temporaryTemplateCount >= 2) continue;
+    temporaryTemplateSlots[temporaryTemplateCount++] = candidate;
   }
   refreshTemporarySlotFlags();
   // Committed temporary slots are recovery/export targets, not active capture
