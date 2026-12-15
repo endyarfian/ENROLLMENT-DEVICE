@@ -1,78 +1,78 @@
-# Firmware Source Snapshot — 1.0.0
+# A.T.O.M. Enrollment Device — Source Snapshot 1.0.0
 
-This directory is the versioned software snapshot used for A.T.O.M. Enrolment Device 1.0.0 tuning. It contains the ESP32-C3 firmware, React dashboard, and Node.js API.
+This is the versioned software workspace for A.T.O.M. Enrollment Device 1.0.0. It contains the ESP32-C3 firmware, React dashboard and Node.js API.
 
-## Two-Finger Batch Enrollment
+## Accepted workflow — P8.8 Two-Finger Batch Enrollment
 
-The current 1.0.0 workflow is **one Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment**. Both verified template exports are held temporarily in browser memory; no database write occurs after the right-thumb capture alone.
+One Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment.
 
-Firmware allocates and tracks two distinct temporary R503 slots (starting at slot 3) and persists up to two temporary slot markers in ESP32 NVS for recovery. After both captures and integrity checks pass, the dashboard calls `POST /api/v1/enrollments/batch` once. The API validates both templates and stores one operator plus both finger records and one batch audit event in a single SQL transaction. `enrollment_status` becomes `complete` only when that transaction commits.
+- Operator metadata is entered once.
+- Each finger is captured twice and matched; finger removal is detected before proceeding.
+- Two distinct temporary R503 slots are tracked (allocation starts at slot 3).
+- Both template exports are staged and integrity-checked before the dashboard sends one batch request.
+- API stores one operator, two finger records and one batch audit event in one SQL transaction.
+- After database confirmation, both temporary sensor slots are deleted and independently verified empty.
+- Final success appears only after database persistence and both cleanup checks pass.
+- A cleanup retry does not repeat the batch database POST.
+- A random per-session UUID supports idempotent retry and contains no biometric data.
+- Mismatch aborts the entire session; the flow does not preserve one finger as a partial enrollment.
+- Slots 1 and 2 remain protected.
 
-After database confirmation, the dashboard deletes both temporary R503 slots and verifies each empty. Final success is withheld until both cleanups pass. A cleanup retry never repeats the database POST. The batch request UUID is stable across retries and can return the already committed result if the API response was lost.
-
-`Cancel Enrollment` clears the active preparation and deletes all committed temporary batch slots, verifying each empty. Cancellation before Save creates no database record. Slots 1 and 2 remain protected. The original single-template API endpoint remains for P8.7 compatibility; the current dashboard uses the batch endpoint.
-
-Recovery uses `GET_TEMPORARY_STATE` to retrieve the NVS-backed list of temporary slots after reconnect/reboot. The dashboard can re-export the stored right/left templates and continue the batch workflow without prematurely saving one finger.
+Both thumbs have equal authentication authority. RIGHT_THUMB is the required enrollment order, not a primary/backup distinction.
 
 ## Included project files
 
-- `platformio.ini` — PlatformIO environments, pinned platform and library dependencies, and source filters.
-- `.gitignore` — project ignore rules.
-- `include/` — shared firmware headers.
-- `src/` — complete firmware source tree, including P6, P7, and P8 implementation sources.
-- `apps/enrollment-web/` — React + Vite + TypeScript dashboard snapshot.
-- `apps/enrollment-api/` — Node.js + TypeScript API and SQL schema snapshot.
+- `platformio.ini` — pinned PlatformIO platform/libraries, environments and source filters.
+- `.gitignore` — generated/local file exclusions.
+- `include/` — shared firmware configuration.
+- `src/` — firmware sources, including P6/P7 support and P8 data communication.
+- `src/emoji/runtime_*.h` — the 16 runtime OLED animation assets used by the current firmware.
+- `apps/enrollment-web/` — React + Vite + TypeScript dashboard.
+- `apps/enrollment-api/` — Node.js + TypeScript API and SQL schema.
 
-The snapshot preserves the existing PlatformIO configuration, including `default_envs = p6`. Dependencies remain pinned in `platformio.ini`; generated dependency caches and build output are not copied. Dashboard and API dependencies remain described by their respective `package.json` files; `node_modules`, `.env`, and generated `dist` directories are not copied.
+Generated dependency caches, `node_modules`, `.env` and `dist/` output are not source-controlled.
 
-## Baseline
+## Build
 
-- Repository: `endyarfian/ENROLLMENT-DEVICE`
-- Branch: `main`
-- Source revision: `96a22af7d817ffbbc64d9faa30dff559e01f2e34`
-- Firmware identity in source: `1.0.0-dev`
-- Version directory: `1.0.0`
+From this directory:
 
-## Enrollment tuning target
+```powershell
+pio run -e p8
+```
 
-The guided batch workflow for every new operator:
+The root development workspace retains its own P0–P8 environments. Both root and release PlatformIO configurations keep `default_envs = p6`; always select the release build environment explicitly.
 
-1. Start Enrollment once and enter operator metadata once.
-2. Capture RIGHT_THUMB twice (place, lift, place same finger, remove); wait for finger removal before commit.
-3. Export and verify RIGHT_THUMB into a temporary R503 slot; do not write to the database.
-4. Prepare a second free temporary R503 slot and capture LEFT_THUMB twice with the same place/lift/place/remove sequence.
-5. Export and verify LEFT_THUMB; retain both verified exports temporarily in browser memory.
-6. Enable one Save Enrollment action only after both templates are ready.
-7. Send both templates in one batch request. API creates one operator, both finger rows and the batch audit event in one SQL transaction.
-8. After SQL commit, delete both temporary R503 slots and verify each empty. Show final success only after both cleanups pass.
+Dashboard and API build commands are documented in each application's README and package scripts. The GitHub Actions release workflow runs the P8 firmware build, React production build and API typecheck/build.
 
-Both fingerprints have equal authentication authority. RIGHT_THUMB is only the required registration order; it is not a preferred or higher-privilege credential.
+## Baseline and verification
 
-Database rules:
-- `biometric_templates` stores one record per `operator_id + finger_position`.
-- Allowed positions are `RIGHT_THUMB` and `LEFT_THUMB`.
-- The batch API requires exactly RIGHT_THUMB followed by LEFT_THUMB, rejects duplicate/invalid source slots, and stores both records atomically. The legacy single-template API continues to enforce right-first order.
-- `enrollment_operators.enrollment_status` becomes `complete` only when the batch transaction commits both templates.
-- Existing one-template records migrate as RIGHT_THUMB and remain incomplete until a left thumb is added.
-- Read-back selects each finger explicitly with the `finger_position` query parameter.
+- Repository: `endyarfian/ENROLLMENT-DEVICE`.
+- Branch: `main`.
+- Firmware source identity: `1.0.0-dev`.
+- Release workspace directory: `1.0.0`.
+- Accepted behavior baseline: P8.8, user-confirmed stable.
+- Latest main commit at documentation refresh: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+- Latest CI run: [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721), successful for firmware, dashboard and API.
 
-The firmware sends the selected finger position with OLED prompt-state commands. The existing 32x32 artwork region remains a rectangle placeholder until the user's bitmap assets are ready.
+## Idle display and power behavior
 
-## Tuning policy
+- Idle OLED shows A.T.O.M. Enrollment Device, USB session state and sensor ready/error.
+- After 30 seconds without dashboard commands or touch, the happy animation plays first, followed by random selection from all 16 runtime emoji assets.
+- Any touch while an idle emoji is displayed returns the OLED to the idle status screen.
+- After 2 minutes without commands or touch, if no finger is held on the sensor, the OLED and R503 aura LED turn off.
+- Dashboard command or active-low R503 WAKEUP touch wakes the display. Touch wake remains suppressed until the finger is released.
+- After successful database persistence and confirmed temporary-template cleanup, the success message is held for 5 seconds before returning to idle.
 
-Make firmware tuning and fixes inside this versioned source snapshot first. Keep the root development source unchanged unless a deliberate synchronization is requested. After review and verification, build the selected PlatformIO environment and place the actual resulting `.bin` artifact in `release/build/1.0.0/`.
+These are source-level behavior descriptions. Hardware-specific visual/timing validation remains distinct from CI build results.
 
-Do not change `default_envs`, sensor persistence behavior, or tested P8 communication behavior without an explicit requirement and regression verification.
+## Tuning and safety policy
 
+- Make 1.0.0 source changes inside this directory; do not silently modify the root development source.
+- Keep `default_envs = p6` unchanged.
+- Preserve slots 1 and 2.
+- Do not perform persistent sensor operations without explicit authorization.
+- Do not run the historical R503 erase/recovery utility again.
+- Never expose template bytes, Base64 or SQL `template_data`.
+- Keep the unauthenticated development API loopback-only.
+- Do not upload firmware without fresh explicit approval.
 
-## Idle interaction and power-management tuning
-
-- After the second capture, both dashboard and OLED request finger removal; matching/commit/export wait until the R503 reports no finger.
-- After database persistence and verified temporary-slot deletion, the success screen is shown for 5 seconds and then returns to the idle status screen.
-- Idle OLED status: `A.T.O.M`, `ENROLLMENT DEVICE`, `USB connected` or `waiting for USB`, and `sensor : ready` (or `sensor : error`).
-- After 30 seconds without dashboard commands or touch activity, the OLED plays happy once, then randomly cycles the existing `src/emoji` animations at 10 FPS.
-- Idle touch triggers random love/adore/happy animations. Five or more touch edges within 10 seconds trigger angry/furious/irritated animations for a short reaction window.
-- After 2 minutes without dashboard commands or touches, while no finger is held on the sensor, the OLED and R503 aura LED turn off. A dashboard command or a new touch wakes the device; a touch wake restores the idle status screen.
-- Emoji bitmaps are stored in flash (PROGMEM). No biometric data is stored in the emoji or UI subsystem.
-
-This is source-level tuning only. Run PlatformIO `p8`, React production build, and hardware regression before treating the tuning pass as verified. Do not overwrite or delete fingerprint slots 1 or 2.
