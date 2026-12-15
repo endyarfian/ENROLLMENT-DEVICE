@@ -37,18 +37,18 @@ Generated dependency caches, `node_modules`, `.env` and `dist/` output are not s
 From this directory:
 
 ```powershell
-pio run -e p8
+pio run -e 1.0.0
 ```
 
-The root development workspace retains its own P0–P8 environments. Both root and release PlatformIO configurations keep `default_envs = p6`; always select the release build environment explicitly.
+The root development workspace retains its own P0–P8 environments. Both root and release PlatformIO configurations keep `default_envs = p6`; always select the release build environment explicitly. The release configuration exposes `1.0.0` as the named release environment and retains `p8` as a development/regression alias.
 
-Dashboard and API build commands are documented in each application's README and package scripts. The GitHub Actions release workflow runs the P8 firmware build, React production build and API typecheck/build.
+Dashboard and API build commands are documented in each application's README and package scripts. The GitHub Actions release workflow runs `pio run -e 1.0.0`, React production build and API typecheck/build.
 
 ## Baseline and verification
 
 - Repository: `endyarfian/ENROLLMENT-DEVICE`.
 - Branch: `main`.
-- Firmware source identity: `1.0.0-dev`.
+- Firmware release build environment: `1.0.0` (P8.8 source baseline).
 - Release workspace directory: `1.0.0`.
 - Accepted behavior baseline: P8.8, user-confirmed stable.
 - P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
