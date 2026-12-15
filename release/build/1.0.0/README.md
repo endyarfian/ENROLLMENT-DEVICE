@@ -94,3 +94,18 @@ No firmware has been uploaded to the ESP32-C3. No persistent R503 template opera
 - Expected UI after mismatch: `SESSION READY` clears; Start Enrollment is enabled; Fingerprint Capture is disabled until a fresh Start Enrollment and metadata entry.
 - No sensor delete/cancel command is issued for this pre-storage mismatch. Slots 1 and 2 remain protected; no hardware operation or firmware upload was performed.
 - Verification: source change only; CI and hardware regression pending.
+
+
+## 2026-12-15 — Two-finger enrollment implementation
+
+| Area | Change | Verification |
+| --- | --- | --- |
+| Firmware | OLED guided prompts now identify RIGHT_THUMB or LEFT_THUMB; dashboard passes the selected finger position with prompt states. | Source committed; PlatformIO P8 build pending |
+| Dashboard | Capture flow records right thumb first, then asks for a second enrollment start for left thumb. The same operator metadata/ID is reused. Fingerprint mismatch resets only the active finger stage. | Source committed; React typecheck/build pending |
+| API | First POST creates an incomplete operator with RIGHT_THUMB; second POST attaches LEFT_THUMB to the same operator. API enforces order, rejects duplicate positions and metadata changes, and exposes per-position read-back. | Source committed; API typecheck/build and database integration pending |
+| Database | Added finger_position, unique operator/position constraint, enrollment_status and a one-time migration for existing P8 databases. | SQL source committed; migration not yet executed against user's XAMPP database |
+| Test plan | Added P8.7 two-finger enrollment and negative-test procedure. | Test procedure committed; physical/database test pending |
+
+Design decision: both thumbs have equal authentication authority. RIGHT_THUMB is only the enrollment order. Final dashboard success is shown only after both templates are stored and the second temporary R503 slot is verified empty.
+
+No firmware has been uploaded to hardware. No persistent fingerprint sensor operation was performed by this source change. Slots 1 and 2 remain protected by the existing firmware cleanup guard. Do not mark P8.7 PASS until CI, SQL migration, and physical R503 regression are complete.
