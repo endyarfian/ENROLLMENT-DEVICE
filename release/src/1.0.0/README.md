@@ -51,8 +51,8 @@ Dashboard and API build commands are documented in each application's README and
 - Firmware source identity: `1.0.0-dev`.
 - Release workspace directory: `1.0.0`.
 - Accepted behavior baseline: P8.8, user-confirmed stable.
-- Latest main commit at documentation refresh: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
-- Latest CI run: [#63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721), successful for firmware, dashboard and API.
+- P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+- Latest CI run: [#64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344), successful for firmware, dashboard and API after this release documentation update.
 
 ## Idle display and power behavior
 
