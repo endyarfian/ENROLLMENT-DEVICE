@@ -78,6 +78,7 @@ export default function App() {
       setFingerPosition(recoveredSlots.length > 0 ? "LEFT_THUMB" : "RIGHT_THUMB");
     } else {
       setPreparedSlot(null);
+      if (recoveredSlots.length > 0) setFingerPosition("LEFT_THUMB");
     }
 
     const slotResults: SlotState[] = [];
