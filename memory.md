@@ -97,8 +97,7 @@ Fleet Device target hardware stated by the user:
 - Show operator name and the task checklist.
 - Operator can mark tasks complete using the device navigation buttons.
 - Dashboard sends each Fleet Device its task list. Each task record needs at minimum a task name and task coordinates.
-- Include a Map button that opens the MAP page.
-**D. MAP page**
+- Include a Map button that opens the MAP page.**D. MAP page**
 - Show task location point(s) and current Fleet Device location.
 - Show angle/bearing relative to azimuth, compass/cardinal direction, and distance from Fleet Device to the selected task.
 - Minimal point map is acceptable. OpenStreetMap basemap is a desirable/conditional enhancement (“if possible”), not a hard dependency for the first implementation.
@@ -198,7 +197,6 @@ Repository: `endyarfian/ENROLLMENT-DEVICE`
 | P4 | USB serial protocol smoke test (PING/INFO/COUNT/CAPTURE, parser handling) | No |
 | P5 | Host-command enrollment-flow simulation and display/status prompts; not production dashboard integration | No |
 Test plans are under `tests/P0` ... `tests/P5`; consolidated results in `tests/TEST_REPORT_TEMPLATE.md`.
-
 ### P0 — confirmed PASS
 - OLED initialization: PASS.
 - R503 UART handshake: PASS.
@@ -297,8 +295,7 @@ After fully powering off and on again, boot and COUNT both reported `TEMPLATE_CO
 - User confirmed dashboard-simulator commands and OLED prompts behaved as intended:
   - `ENROLL/1 START_ENROLLMENT`: enrollment start / follow dashboard.  - `ENROLL/1 PROMPT PLACE_FINGER`: display asks user to place finger.
   - `ENROLL/1 PROMPT PLACE_AGAIN`: display asks user to lift and place the same finger again.
-  - `ENROLL/1 PROMPT SUCCESS`: display reports enrollment success.
-  - `ENROLL/1 PROMPT FAILED`: display reports failure / try again.
+  - `ENROLL/1 PROMPT SUCCESS`: display reports enrollment success.  - `ENROLL/1 PROMPT FAILED`: display reports failure / try again.
   - `ENROLL/1 END_ENROLLMENT`: display returns to ready / waiting for dashboard.
 - Boot diagnostics: USB_SERIAL READY, OLED OK, R503 OK, P5 READY.
 - R503 touch: PASS; serial event `ENROLL/1 EVENT touch_detected`, OLED showed `Finger detected`.
@@ -397,7 +394,6 @@ Export a fingerprint template from the Enrollment Device's GROW R503, transfer i
 - No changed firmware upload without explicit user authorization.- Treat template data as sensitive biometric data; do not expose raw bytes in normal list responses/browser logs. Production encryption, key management, authorization, retention, and audit policy must be designed before Supabase deployment.
 - Verify actual template format/length and library behavior; same sensor model alone does not prove byte-level compatibility.
 - P6 remains validated baseline; P7.7 passed for executed scope; `default_envs = p6`; firmware `1.0.0-dev`; `device_id: null`.
-
 ### Documentation and next action
 - `tests/P8-Data-Communication/README.md`
 - `tests/P8-Data-Communication/P8.1-template-export-feasibility/README.md`
@@ -497,8 +493,7 @@ The revised P8 firmware was exercised on the ESP32-C3 over COM7 at 115200 baud. 
 - Both transfers ended successfully using `END_TEMPLATE_EXPORT`, returning `released=true`.
 - The firmware path is read-only. No enrollment commit, template write, overwrite, or delete was invoked.
 
-CRC32 values reported by firmware metadata and independently checked by the Host Test Client:
-- Slot 1: decimal 4260366084 = `0xFDF00704`.
+CRC32 values reported by firmware metadata and independently checked by the Host Test Client:- Slot 1: decimal 4260366084 = `0xFDF00704`.
 - Slot 2: decimal 1449045656 = `0x565EAE98`.
 
 The logs prove the device produced 1536-byte template exports and all four chunks for each slot. The separate PlatformIO build output for this exact final revision was not included in the supplied log; record hardware execution as confirmed, but do not invent a separate build-report result.
@@ -598,7 +593,6 @@ The active execution breakdown is:- P8.1 — R503 export feasibility: PASS.
 - P8.4 — production React front-end: source committed; npm build and browser/hardware tests pending.
 - P8.5 — local Node.js + TypeScript API and PostgreSQL BYTEA persistence: not started.
 - P8.6 — end-to-end persistence/retrieval/SHA-256 verification: not started.
-
 Relevant commits for the P8.4 source sequence:
 - \`355ee506e6396d70ebc1d9709e2d61042d90bdd3\` — package manifest.
 - \`db93d454f5ae521664841fad1e23843fc55487f3\` — Web Serial protocol client.
@@ -697,8 +691,7 @@ React P8.5 integration committed:
 - Updated `App.tsx`: after read-only export and local CRC32/SHA-256 verification, user can explicitly press `Save enrollment to database`. The request contains operator name, SIM validity, device ID (nullable), selected sensor slot, template format/length, CRC32, SHA-256 and Base64 bytes.
 - On successful save, the retained browser template byte buffer is zeroed and released; UI keeps only verification metadata and database IDs. On failure, template remains available for retry until user clears/disconnects.
 - `protocol.ts` and `templateExport.ts` were not changed; USB communication and R503 export responsibilities remain isolated.
-- Updated frontend README and P8 milestone documentation. React frontend build and browser save/retrieval have not yet been run by the user for this integration revision.
-- P8.5 remains IN PROGRESS pending frontend build and browser API save test. P8.6 remains pending until database retrieval is compared against original template byte length, CRC32 and SHA-256. Preserve R503 slots 1 and 2; no sensor writes/deletes.
+- Updated frontend README and P8 milestone documentation. React frontend build and browser save/retrieval have not yet been run by the user for this integration revision.- P8.5 remains IN PROGRESS pending frontend build and browser API save test. P8.6 remains pending until database retrieval is compared against original template byte length, CRC32 and SHA-256. Preserve R503 slots 1 and 2; no sensor writes/deletes.
 
 - Follow-up correctness fix: the React API save handler uses `template.metadata.slot` from the verified export result rather than the current slot dropdown selection, preventing a UI selection change after export from misattributing the biometric template source slot.
 - P8.5 integration source commit sequence: API client `16077136cc2b810e7d708129ff5fc12abcf59c67`; Vite env typing `7c6878870416feb8876cedc89f4468231684c5d5`; React integration `355278086274448998b24526eec76b0ced82a1d9`; verified source-slot fix `0f3dab8a89d799dbb4c2852af5f3f015f03a78e8`.
@@ -797,8 +790,7 @@ React P8.5 integration committed:
 
 The versioned workspace now contains the complete software stack:
 - `release/src/1.0.0/src/` — ESP32-C3 firmware.
-- `release/src/1.0.0/apps/enrollment-web/` — React dashboard snapshot.
-- `release/src/1.0.0/apps/enrollment-api/` — Node.js API and SQL schema snapshot.
+- `release/src/1.0.0/apps/enrollment-web/` — React dashboard snapshot.- `release/src/1.0.0/apps/enrollment-api/` — Node.js API and SQL schema snapshot.
 - `release/build/1.0.0/README.md` — versioned change/build log.
 
 All tuning changes for this task are isolated under `release/src/1.0.0/`; root development source and `platformio.ini` default environment remain unchanged (`default_envs=p6`). No `.bin` has been generated.
@@ -897,8 +889,7 @@ Current source workspace is on GitHub `main`; the release build directory still 
   - API first POST creates an incomplete operator with RIGHT_THUMB; second POST attaches LEFT_THUMB to the same operator. API enforces right-first order, one record per operator/finger position, and unchanged operator name/SIM validity. Detail/read-back exposes finger position; template retrieval accepts ?finger_position=RIGHT_THUMB|LEFT_THUMB.
   - SQL schema adds enrollment_operators.enrollment_status, biometric_templates.finger_position, and unique (operator_id, finger_position).
   - Existing DB migration: release/src/1.0.0/apps/enrollment-api/database/migrations/002_two_finger_enrollment.sql. Back up first, check preflight query (must show no operator with >1 legacy template), then run once.
-- Added test plan tests/P8-Data-Communication/P8.7-two-finger-enrollment/README.md.
-- Commits on main during implementation include API 00e72f8, schema 6861853, migration 3ad8107, API types 521e3bf, firmware prompt 62dec3e, dashboard a4a1464, API order enforcement 0becb0b, docs and test plan through df909ce.
+- Added test plan tests/P8-Data-Communication/P8.7-two-finger-enrollment/README.md.- Commits on main during implementation include API 00e72f8, schema 6861853, migration 3ad8107, API types 521e3bf, firmware prompt 62dec3e, dashboard a4a1464, API order enforcement 0becb0b, docs and test plan through df909ce.
 - CI, SQL migration on the user's XAMPP DB, and hardware test remain unverified. No firmware uploaded; no persistent sensor operation performed; slots 1 and 2 remain protected.
 
 
@@ -958,7 +949,8 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Fingerprint mismatch aborts the whole session; do not preserve one finger as a partial enrollment.
 - R503 slots 1 and 2 remain protected; temporary allocations start at slot 3.
 - P8.1–P8.8 are recorded PASS for their documented/user-confirmed scopes. P8.7 remains the historical sequential-save test; P8.8 is the current batch baseline.
-- Latest CI run #63, URL https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721, passed all jobs for exact commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`: ESP32-C3 P8 PlatformIO build, React production build, Node API typecheck/build. CI does not imply firmware upload.
+- CI run #63 (https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed all jobs for exact P8.8 source baseline commit `12d3e79001752ec29952e669d51f4fe8d73e06b8`: ESP32-C3 P8 PlatformIO build, React production build, Node API typecheck/build.
+- Latest completed CI run #64 (https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344) also passed all three jobs after a documentation-only release workspace update. CI does not imply firmware upload.
 - No firmware upload has been performed by the assistant. User runs local VS Code/PlatformIO uploads; never upload without fresh explicit approval.
 
 ### Hardware baseline
@@ -997,8 +989,7 @@ Current source workspace is on GitHub `main`; the release build directory still 
 ### Documentation and safety
 - Root README is the repository entry point.
 - Current operational docs: `docs/development.md`, `docs/hardware-baseline.md`, `docs/project-status.md`, `docs/test-history.md`.
-- P8 stage index and current test: `tests/P8-Data-Communication/README.md` and `tests/P8-Data-Communication/P8.8-two-finger-batch-enrollment/README.md`.
-- API is unauthenticated and loopback-only; never expose to LAN/public.
+- P8 stage index and current test: `tests/P8-Data-Communication/README.md` and `tests/P8-Data-Communication/P8.8-two-finger-batch-enrollment/README.md`.- API is unauthenticated and loopback-only; never expose to LAN/public.
 - Never show raw biometric templates, Base64 payloads or SQL `template_data`.
 - No persistent fingerprint operations without explicit authorization.
 - Do not change root/release `default_envs = p6` without explicit release approval.
