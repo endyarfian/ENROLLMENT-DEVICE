@@ -420,6 +420,7 @@ app.post("/api/v1/enrollments/batch", async (req: Request, res: Response, next: 
 });
 
 app.get("/api/v1/enrollments/batch/:requestId", async (req: Request, res: Response, next: NextFunction) => {
+  // Metadata-only recovery lookup; never returns biometric payload bytes.
   try {
     const requestIdParam = req.params.requestId;
     const requestId = typeof requestIdParam === "string" ? requestIdParam : "";
