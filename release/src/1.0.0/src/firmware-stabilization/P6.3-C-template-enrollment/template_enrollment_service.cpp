@@ -253,9 +253,12 @@ bool handleTemporaryTemplateState(const String &line, String &responseLine,
     makeError(id, "SESSION_NOT_READY", responseLine);
     return true;
   }
+  uint16_t preparedSlot = 0;
+  const bool prepared = getPreparedEnrollmentSlot(preparedSlot);
   JsonDocument data;
   data["pending"] = temporaryTemplateCommitted;
-  data["slot"] = temporaryTemplateCommitted ? temporaryTemplateSlot : 0;
+  data["prepared"] = prepared;
+  data["slot"] = prepared ? preparedSlot : 0;
   makeResponse(id, "ok", data, responseLine);
   return true;
 }
