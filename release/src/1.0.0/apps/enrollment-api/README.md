@@ -11,15 +11,16 @@ Database name: `atomic_enrollment`.
 1. Start **MySQL** in the XAMPP Control Panel.
 2. Open phpMyAdmin (usually `http://localhost/phpmyadmin`).
 3. Open the **Import** tab.
-4. Import [`database/schema.sql`](./database/schema.sql).
-5. Confirm that `atomic_enrollment` contains `enrollment_operators`, `biometric_templates` and `enrollment_audit_logs`.
+4. For a new database, import [`database/schema.sql`](./database/schema.sql).
+5. For an existing P8 database, back it up and run [`database/migrations/002_two_finger_enrollment.sql`](./database/migrations/002_two_finger_enrollment.sql) exactly once. Review its preflight query first; it must return no operator with more than one legacy template.
+6. Confirm that `enrollment_operators` contains `enrollment_status` and `biometric_templates` contains `finger_position` plus the unique operator/position key.
 
 The SQL file creates the database if it does not exist.
 
 ## Tables
 
-- `enrollment_operators`: operator name, SIM validity date, active/suspended status and timestamps.
-- `biometric_templates`: exact R503 template bytes in `VARBINARY(1536)`, format, CRC32, SHA-256, source device ID/slot and creation timestamp.
+- `enrollment_operators`: operator name, SIM validity date, active/suspended status, `enrollment_status` (incomplete/complete) and timestamps.
+- `biometric_templates`: one independently verified R503 template per finger position (`RIGHT_THUMB` or `LEFT_THUMB`), exact bytes in `VARBINARY(1536)`, format, CRC32, SHA-256, source device ID/slot and creation timestamp. A unique key prevents duplicate finger positions for one operator.
 - `enrollment_audit_logs`: enrollment event, operator/template references, source device/slot, request ID and non-biometric details. It never stores raw template bytes.
 
 ## Run the API locally
@@ -68,6 +69,7 @@ Accepts operator metadata and an already-exported template. Example shape (the B
     "name": "Example Operator",
     "sim_valid_until": "2027-12-31"
   },
+  "finger_position": "RIGHT_THUMB",
   "source": {
     "device_id": null,
     "slot": 1
@@ -83,13 +85,15 @@ Accepts operator metadata and an already-exported template. Example shape (the B
 }
 ```
 
-The API independently validates Base64, exact byte length, CRC32 and SHA-256. It inserts operator, template and audit event in one SQL transaction and returns IDs plus metadata only. It does not return the stored template bytes in the POST response.
+The first POST creates the operator and stores `RIGHT_THUMB`. The second POST sends the returned `operator.id`, the same operator metadata and `finger_position: "LEFT_THUMB"`; it adds the left template to that same operator. The API rejects a left thumb before a right thumb, duplicate positions, and changed operator metadata. `enrollment_status` stays `incomplete` after the first template and becomes `complete` only after both positions exist. The API independently validates Base64, exact byte length, CRC32 and SHA-256. Each POST inserts the template and audit event in one SQL transaction and returns IDs plus metadata only. It does not return stored template bytes in the POST response.
 
 ### Read endpoints
 
 - `GET /api/v1/enrollments` — list up to 100 records with operator metadata and template count; no template bytes.
-- `GET /api/v1/enrollments/:id` — operator and template metadata; no template bytes.
-- `GET /api/v1/enrollments/:id/template` — returns the latest template for that operator as Base64 with length, format, CRC32 and SHA-256. This explicit endpoint is intended for P8.6 retrieval/integrity testing, not normal list/detail UI.
+- `GET /api/v1/enrollments/:id` — operator and both template metadata records, including `finger_position`; no template bytes.
+- `GET /api/v1/enrollments/:id/template?finger_position=RIGHT_THUMB` — retrieves the right-thumb template.
+- `GET /api/v1/enrollments/:id/template?finger_position=LEFT_THUMB` — retrieves the left-thumb template.
+- Omitting `finger_position` returns the right thumb first for backward compatibility. Template retrieval returns Base64 with length, format, CRC32 and SHA-256. These explicit endpoints are intended for controlled read-back/integrity testing and trusted integration, not normal list/detail UI.
 
 ### Health
 
@@ -99,7 +103,9 @@ All SQL values are parameterized. Request bodies and biometric payloads are not 
 
 ## P8.5 safety and privacy constraints
 
-- Only persist templates already exported and verified by the P8.4 browser workflow.
+- Only persist templates already exported and verified by the browser workflow.
+- Every operator must have exactly one RIGHT_THUMB and one LEFT_THUMB record before `enrollment_status` becomes `complete`.
+- Existing single-template records are migrated as RIGHT_THUMB; their enrollment status remains incomplete until a LEFT_THUMB is added.
 - Do not add sensor-side store, overwrite, delete or enrollment-commit commands.
 - Do not print Base64 template data or raw biometric bytes in logs.
 - Do not include template bytes in normal list/detail responses.
