@@ -8,6 +8,7 @@ namespace AtomicProtocol {
 // R503 Aura LED feedback. Uses the sensor's UART LED command only; it never
 // reads, creates, stores, loads, searches, or deletes fingerprint templates.
 void beginR503LedFeedback(Adafruit_Fingerprint &finger, bool sensorReady);
+void setR503EnrollmentMode(Adafruit_Fingerprint &finger, bool active);
 void updateR503LedFeedback(Adafruit_Fingerprint &finger, bool fingerPresent,
                            uint32_t now);
 void showR503LedResult(Adafruit_Fingerprint &finger, bool success,
