@@ -39,6 +39,8 @@ void makeSensorError(const char *id, const char *code, uint8_t sensorCode,
   makeResponse(id, "error", data, out);
 }
 
+bool temporaryTemplateCommitted = false;
+
 bool readSlotOccupied(Adafruit_Fingerprint &finger, uint16_t slot,
                       bool &occupied) {
   if (!isValidTemplateSlot(slot, finger.capacity)) return false;
@@ -108,6 +110,10 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
     makeError(id, "FINGERPRINT_CAPTURE_INCOMPLETE", responseLine);
     return true;
   }
+  if (temporaryTemplateCommitted) {
+    makeError(id, "TEMPORARY_TEMPLATE_ALREADY_COMMITTED", responseLine);
+    return true;
+  }
 
   if (finger.getParameters() != FINGERPRINT_OK) {
     makeError(id, "SENSOR_READ_FAILED", responseLine);
@@ -156,6 +162,89 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
   data["stored"] = true;
   data["slot"] = slot;
   data["persistent"] = true;
+  data["temporary"] = true;
+  temporaryTemplateCommitted = true;
+  makeResponse(id, "ok", data, responseLine);
+  return true;
+}
+
+} // namespace AtomicProtocol
+
+
+namespace AtomicProtocol {
+
+bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
+                                     Adafruit_Fingerprint &finger,
+                                     const DeviceStatus &status,
+                                     bool protocolSessionActive) {
+  JsonDocument request;
+  if (deserializeJson(request, line) != DeserializationError::Ok ||
+      !request.is<JsonObject>() || request["type"] != "command" ||
+      request["protocol"] != PROTOCOL_VERSION ||
+      request["command"] != "ENROLL_DELETE_TEMPORARY") return false;
+
+  const char *id = request["id"].is<const char *>()
+                       ? request["id"].as<const char *>() : nullptr;
+  if (id == nullptr || strlen(id) == 0 ||
+      strlen(id) > MAX_COMMAND_ID_LENGTH ||
+      !request["data"].is<JsonObject>() ||
+      request["data"].size() != 1 ||
+      !request["data"]["slot"].is<uint16_t>()) {
+    makeError(id, "INVALID_DATA", responseLine);
+    return true;
+  }
+  if (!protocolSessionActive) {
+    makeError(id, "SESSION_NOT_READY", responseLine);
+    return true;
+  }
+  if (!status.sensorReady) {
+    makeError(id, "SENSOR_UNAVAILABLE", responseLine);
+    return true;
+  }
+  uint16_t preparedSlot = 0;
+  if (!temporaryTemplateCommitted ||
+      !getPreparedEnrollmentSlot(preparedSlot) ||
+      request["data"]["slot"].as<uint16_t>() != preparedSlot ||
+      preparedSlot <= 2) {
+    makeError(id, "TEMPORARY_TEMPLATE_NOT_AUTHORIZED", responseLine);
+    return true;
+  }
+
+  bool occupied = false;
+  if (!readSlotOccupied(finger, preparedSlot, occupied)) {
+    makeError(id, "SENSOR_READ_FAILED", responseLine);
+    return true;
+  }
+  if (!occupied) {
+    temporaryTemplateCommitted = false;
+    resetEnrollmentPreparation();
+    JsonDocument data;
+    data["deleted"] = true;
+    data["verified_empty"] = true;
+    data["slot"] = preparedSlot;
+    makeResponse(id, "ok", data, responseLine);
+    return true;
+  }
+
+  const uint8_t deleteResult = finger.deleteModel(preparedSlot);
+  if (deleteResult != FINGERPRINT_OK) {
+    makeSensorError(id, "TEMPORARY_TEMPLATE_DELETE_FAILED", deleteResult,
+                    responseLine);
+    return true;
+  }
+
+  occupied = true;
+  if (!readSlotOccupied(finger, preparedSlot, occupied) || occupied) {
+    makeError(id, "TEMPORARY_TEMPLATE_DELETE_UNVERIFIED", responseLine);
+    return true;
+  }
+
+  temporaryTemplateCommitted = false;
+  resetEnrollmentPreparation();
+  JsonDocument data;
+  data["deleted"] = true;
+  data["verified_empty"] = true;
+  data["slot"] = preparedSlot;
   makeResponse(id, "ok", data, responseLine);
   return true;
 }
