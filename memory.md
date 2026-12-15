@@ -1033,3 +1033,13 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Correct build command from `release/src/1.0.0/`: `pio run -e 1_0_0`.
 - GitHub Actions must build and stage from `.pio/build/1_0_0/`. Do not document or attempt `pio run -e 1.0.0` again.
 - The first attempt's CI run failed only at PlatformIO environment-name validation; React dashboard and Node API jobs passed. A fresh CI run is required after this correction.
+
+
+### 2026-12-15 — Release binary archive policy
+
+- User asked whether the final `.bin` should be stored under `release/build/1.0.0/`; confirmed this is the intended release archive location.
+- Local PlatformIO output is `release/src/1.0.0/.pio/build/1_0_0/firmware.bin`.
+- Release artifact filename: `ATOMIC-ENROLLMENT-DEVICE-1.0.0.bin`.
+- Local copy should be made only after successful build; generate SHA-256 and record source Git commit.
+- GitHub Actions stages the `.bin`, `.sha256`, and `BUILD-METADATA.txt` under `release/build/1.0.0/` on the runner and uploads them as artifact `ATOMIC-ENROLLMENT-DEVICE-1.0.0`. This is not the same as committing generated binaries to Git; avoid committing build outputs unless explicitly requested.
+- PlatformIO environment is `1_0_0`; release/product version remains `1.0.0`.
