@@ -51,13 +51,15 @@ bool persistTemporarySlot(uint16_t slot) {
   return written == sizeof(uint16_t);
 }
 
-void clearPersistedTemporarySlot() {
+bool clearPersistedTemporarySlot() {
   Preferences preferences;
-  if (!preferences.begin("atom-enroll", false)) return;
-  preferences.remove("temp_slot");
+  if (!preferences.begin("atom-enroll", false)) return false;
+  const bool removed = preferences.remove("temp_slot");
   preferences.end();
+  if (!removed) return false;
   temporaryTemplateSlot = 0;
   temporaryTemplateCommitted = false;
+  return true;
 }
 
 void restoreTemporaryTemplateRecovery() {
@@ -259,7 +261,10 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
   if (!occupied) {
-    clearPersistedTemporarySlot();
+    if (!clearPersistedTemporarySlot()) {
+      makeError(id, "TEMPORARY_SLOT_MARKER_CLEAR_FAILED", responseLine);
+      return true;
+    }
     resetEnrollmentPreparation();
     JsonDocument data;
     data["deleted"] = true;
@@ -282,7 +287,10 @@ bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
     return true;
   }
 
-  clearPersistedTemporarySlot();
+  if (!clearPersistedTemporarySlot()) {
+    makeError(id, "TEMPORARY_SLOT_MARKER_CLEAR_FAILED", responseLine);
+    return true;
+  }
   resetEnrollmentPreparation();
   JsonDocument data;
   data["deleted"] = true;
