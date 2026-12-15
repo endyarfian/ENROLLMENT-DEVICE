@@ -12,6 +12,9 @@ This directory is reserved for distributable firmware binaries and the release h
 
 ## Update and bug-fix log
 
+| 2026-12-15 | Tuning workspace | Copied the React dashboard and Node.js API into `release/src/1.0.0/apps/` so the versioned workspace contains the complete software stack. | GitHub tree snapshot committed; application behavior not yet tested |
+| 2026-12-15 | Enrollment workflow specification | Recorded the requested guided two-capture workflow, database-first persistence, and verified sensor cleanup requirement. | Specification recorded; implementation and hardware tests pending |
+
 | Date | Type | Description | Verification |
 | --- | --- | --- | --- |
 | 2026-12-15 | Initial release workspace | Created versioned build directory. No firmware changes or build performed as part of this setup. | Documentation only |
