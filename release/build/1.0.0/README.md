@@ -56,3 +56,16 @@ Add each accepted tuning, improvement, and bug fix here. Keep entries specific a
 - Artifact: `ATOMIC-ENROLLMENT-DEVICE-1.0.0` (287,902 bytes; expires 2027-01-14).
 - The artifact is from commit `0c014ede3303d77227602ed71181aade58cb00d0`, not the later success-cooldown commit. It is available for reference, but the exact latest-source artifact should come from CI run #12.
 - No firmware binary has been copied into this directory or uploaded to hardware.
+
+
+### Latest source CI result — PASS
+
+- Source commit: `c58ca7b544520bf7d1acf49e07dbf2d75ab9976a`
+- Workflow run #12: https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49497346205
+- Result: **SUCCESS** — ESP32-C3 P8 PlatformIO build, firmware artifact staging/upload, React production build, and API typecheck/build all passed.
+- Artifact: `ATOMIC-ENROLLMENT-DEVICE-1.0.0`
+- Size: 287,919 bytes
+- Artifact ID: `16857044471`
+- Expiration: 2027-01-14
+- The binary is available as a GitHub Actions artifact; it has not been copied into this directory and has not been uploaded to physical hardware.
+- Hardware animation, touch reaction, GPIO6 wake, sleep/wake, and enrollment regression remain to be verified by the user.
