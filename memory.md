@@ -850,3 +850,13 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - After 2 minutes without dashboard commands or touches, with no finger held, OLED and R503 aura LED turn off. Dashboard command wakes display; active-low R503 WAKEUP GPIO6 wakes it on touch and restores idle status. Touch-wake reaction is suppressed until the finger is lifted.
 - CI run 11 was started for commit `0c014ede3303d77227602ed71181aade58cb00d0`; at last check dashboard and API build jobs passed, PlatformIO P8 firmware build was still in progress. Do not claim full CI success until the run concludes.
 - No firmware upload or physical persistent fingerprint operation was performed during this source update. Preserve slots 1 and 2. Do not publish a firmware binary unless an actual successful build artifact is available.
+
+
+### Follow-up — five-second success hold and CI evidence
+
+- Latest source commit: `c58ca7b544520bf7d1acf49e07dbf2d75ab9976a`.
+- Firmware now rejects a new `ENROLL_PREPARE` while the 5-second success screen is active; dashboard Start Enrollment is disabled for the same 5-second cooldown.
+- CI run #11 for source commit `0c014ede3303d77227602ed71181aade58cb00d0` completed successfully: PlatformIO P8 firmware build, firmware artifact staging/upload, React production build, and API typecheck/build all passed.
+- CI run #12 for latest commit `c58ca7b544520bf7d1acf49e07dbf2d75ab9976a` was queued/in progress at last check. Dashboard and API build steps had passed; firmware job was still running.
+- Run #11 artifact `ATOMIC-ENROLLMENT-DEVICE-1.0.0` is available in GitHub Actions for 30 days. It predates only the final success-cooldown guard; do not represent it as the exact binary for commit `c58ca7b`.
+- No firmware has been uploaded to the physical ESP32-C3. Hardware behavior, OLED animation timing, GPIO6 wake behavior, R503 LED sleep/wake, and end-to-end enrollment regression remain for user testing.
