@@ -1,6 +1,6 @@
 # Firmware Source Snapshot — 1.0.0
 
-This directory is the versioned, buildable firmware project snapshot used as the starting point for the 1.0.0 tuning work.
+This directory is the versioned software snapshot used for A.T.O.M. Enrolment Device 1.0.0 tuning. It contains the ESP32-C3 firmware, React dashboard, and Node.js API.
 
 ## Included project files
 
@@ -8,8 +8,10 @@ This directory is the versioned, buildable firmware project snapshot used as the
 - `.gitignore` — project ignore rules.
 - `include/` — shared firmware headers.
 - `src/` — complete firmware source tree, including P6, P7, and P8 implementation sources.
+- `apps/enrollment-web/` — React + Vite + TypeScript dashboard snapshot.
+- `apps/enrollment-api/` — Node.js + TypeScript API and SQL schema snapshot.
 
-The snapshot preserves the existing PlatformIO configuration, including `default_envs = p6`. Dependencies remain pinned in `platformio.ini`; generated dependency caches and build output are not copied.
+The snapshot preserves the existing PlatformIO configuration, including `default_envs = p6`. Dependencies remain pinned in `platformio.ini`; generated dependency caches and build output are not copied. Dashboard and API dependencies remain described by their respective `package.json` files; `node_modules`, `.env`, and generated `dist` directories are not copied.
 
 ## Baseline
 
@@ -18,6 +20,20 @@ The snapshot preserves the existing PlatformIO configuration, including `default
 - Source revision: `96a22af7d817ffbbc64d9faa30dff559e01f2e34`
 - Firmware identity in source: `1.0.0-dev`
 - Version directory: `1.0.0`
+
+## Enrollment tuning target
+
+The requested workflow is being implemented in stages:
+
+1. Start Enrollment: prepare a temporary enrollment session; R503 LED breathing blue; OLED centered `ENROLLMENT STARTED` with a 32×32 star placeholder.
+2. Enable metadata entry after Start Enrollment; enable Fingerprint Capture only when operator name and SIM validity are present.
+3. First capture: dashboard prompt `Place your right thumb on the sensor.`; OLED `PLACE YOUR RIGHT THUMB` with a 32×32 fingerprint placeholder; touch feedback purple.
+4. Lift transition: dashboard `Lift your right thumb from the sensor.`; OLED `Remove your right thumb.` with fingerprint placeholder.
+5. Second capture: dashboard `Place your right thumb again on the sensor.`; OLED `PLACE SAME FINGER` with fingerprint placeholder; touch feedback purple.
+6. Persist the matched template to SQL, then delete only the enrollment's temporary R503 slot and verify that it is empty.
+7. Show `Enrollment success.` / OLED `ENROLLMENT SUCCESS` with a 32×32 success placeholder and blinking blue LED only after database persistence and sensor deletion are both confirmed.
+
+Icon placeholders are reserved 32×32 pixel regions; no final artwork is embedded.
 
 ## Tuning policy
 
