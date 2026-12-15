@@ -4,7 +4,7 @@ This directory is the versioned software snapshot used for A.T.O.M. Enrolment De
 
 ## Guided enrollment recovery and cancellation
 
-The 1.0.0 guided enrollment frontend queries `GET_TEMPORARY_STATE` after connecting. If firmware reports a pending temporary template restored from NVS, the dashboard restores the temporary slot and reopens the enrollment metadata/recovery controls instead of attempting a second `ENROLL_PREPARE`.
+The 1.0.0 guided enrollment frontend queries `GET_TEMPORARY_STATE` after connecting. If firmware reports a pending temporary template restored from NVS, the dashboard restores the temporary slot and reopens the enrollment metadata/recovery controls instead of attempting a second `ENROLL_PREPARE`. The two-finger workflow records RIGHT_THUMB first and LEFT_THUMB second under one operator ID; each template is independently persisted, integrity-verified and cleaned from the temporary R503 slot.
 
 `Cancel Enrollment` clears an uncommitted preparation with `ENROLL_CANCEL`, or deletes only the firmware-authorized temporary slot through `ENROLL_DELETE_TEMPORARY` and requires an empty-slot verification. Slots 1 and 2 remain protected. Cancellation does not delete any database record that may already have been committed; the dashboard warns about this case.
 
@@ -29,27 +29,27 @@ The snapshot preserves the existing PlatformIO configuration, including `default
 
 ## Enrollment tuning target
 
-The requested guided workflow has an initial implementation in the versioned source. Hardware and end-to-end verification are still pending:
+The guided workflow now requires two independent fingerprints for every new operator:
 
-1. Start Enrollment: prepare a temporary enrollment session; R503 LED breathing blue; OLED centered `ENROLLMENT STARTED` with a 32×32 star placeholder.
-2. Enable metadata entry after Start Enrollment; enable Fingerprint Capture only when operator name and SIM validity are present.
-3. First capture: dashboard prompt `Place your right thumb on the sensor.`; OLED `PLACE YOUR RIGHT THUMB` with a 32×32 fingerprint placeholder; touch feedback purple.
-4. Lift transition: dashboard `Lift your right thumb from the sensor.`; OLED `Remove your right thumb.` with fingerprint placeholder.
-5. Second capture: dashboard `Place your right thumb again on the sensor.`; OLED `PLACE SAME FINGER` with fingerprint placeholder; touch feedback purple.
-6. Persist the matched template to SQL, then delete only the enrollment's temporary R503 slot and verify that it is empty.
-7. Show `Enrollment success.` / OLED `ENROLLMENT SUCCESS` with a 32×32 success placeholder and hold the blue success blink only after database persistence and sensor deletion are both confirmed.
+1. Start Enrollment and enter operator metadata.
+2. Capture RIGHT_THUMB twice (place, lift, place same finger, remove); wait for finger removal before commit.
+3. Export and verify the temporary R503 template; save it as `RIGHT_THUMB` under a new operator record.
+4. Delete the temporary R503 slot and verify that it is empty. Do not report operator enrollment complete yet.
+5. Start the second enrollment stage for LEFT_THUMB. Reuse the same operator ID and locked metadata.
+6. Capture LEFT_THUMB twice, export and verify it, then save as `LEFT_THUMB` under the existing operator ID.
+7. Delete the temporary R503 slot and verify empty. Only after both templates are stored and the second cleanup is confirmed may the dashboard show final enrollment success.
 
-Icon placeholders are reserved 32×32 pixel regions; currently rendered as outlined rectangles for later replacement with user artwork.
+Both fingerprints have equal authentication authority. RIGHT_THUMB is only the required registration order; it is not a preferred or higher-privilege credential.
 
-Current implementation details:
+Database rules:
+- `biometric_templates` stores one record per `operator_id + finger_position`.
+- Allowed positions are `RIGHT_THUMB` and `LEFT_THUMB`.
+- The API rejects LEFT_THUMB as the first record, duplicate positions, and operator metadata changes between stages.
+- `enrollment_operators.enrollment_status` remains `incomplete` after the right thumb and becomes `complete` after both templates are saved.
+- Existing one-template records migrate as RIGHT_THUMB and remain incomplete until a left thumb is added.
+- Read-back selects each finger explicitly with the `finger_position` query parameter.
 
-- The React flow prepares a temporary slot, waits for finger-present / finger-removed sensor status, captures the same finger twice, commits the matched model to a temporary sensor slot, exports and verifies it, saves it to SQL, then requests guarded deletion.
-- Temporary allocation begins at slot 3; slots 1 and 2 are excluded from allocation and the delete command refuses slots 1 and 2.
-- `ENROLL_DELETE_TEMPORARY` requires the active prepared slot and a committed temporary model; firmware verifies the index table is empty after `deleteModel()`.
-- USB detach/session reconnect preserves the prepared slot state in RAM to allow a cleanup retry while the ESP32 remains powered.
-- The ESP32 stores only the temporary slot number in NVS before writing the temporary sensor model. The biometric template itself is not copied into ESP32 NVS. On reboot, firmware restores the pending slot marker so a database-confirmed cleanup can be retried.
-- The dashboard retains the database-confirmed cleanup marker during a USB disconnect while the page remains open. A full browser-page reload recovery UI for a pending marker is not yet implemented.
-- A real build, OLED visual inspection, LED timing verification, and full hardware/database regression are still required.
+The firmware sends the selected finger position with OLED prompt-state commands. The existing 32x32 artwork region remains a rectangle placeholder until the user's bitmap assets are ready.
 
 ## Tuning policy
 
