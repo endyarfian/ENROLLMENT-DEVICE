@@ -21,7 +21,7 @@ This directory stores release notes/build records and, when intentionally staged
 | Source commit | `12d3e79001752ec29952e669d51f4fe8d73e06b8` |
 | Trigger | Push to `main` |
 | Result | SUCCESS |
-| Firmware | ESP32-C3 PlatformIO `1.0.0` build — pending for the named release environment |
+| Firmware | ESP32-C3 PlatformIO `p8` build — PASS for the previous configuration; new `1_0_0` release environment verification pending |
 | Dashboard | React TypeScript/production build — PASS |
 | API | Node.js typecheck/production build — PASS |
 | Physical upload | Not performed by CI; no upload claim |
@@ -34,10 +34,10 @@ From repository root:
 
 ```powershell
 cd release/src/1.0.0
-pio run -e 1.0.0
+pio run -e 1_0_0
 ```
 
-The build output is generated under `release/src/1.0.0/.pio/build/1.0.0/`. Copy a binary into this directory only after verifying the exact source revision and successful build output. Record its SHA-256 and the source commit.
+The build output is generated under `release/src/1.0.0/.pio/build/1_0_0/`. Copy a binary into this directory only after verifying the exact source revision and successful build output. Record its SHA-256 and the source commit.
 
 ## Release change history
 
