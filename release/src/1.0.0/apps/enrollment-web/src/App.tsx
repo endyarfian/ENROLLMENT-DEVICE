@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EnrollmentSerialClient, type DeviceIdentity, type ProtocolEvent } from "./lib/protocol";
 import { exportStoredTemplate, type VerifiedTemplate } from "./lib/templateExport";
-import { createBatchEnrollment, encodeTemplateBase64, type BatchEnrollmentResult } from "./lib/api";
+import { createBatchEnrollment, encodeTemplateBase64, getBatchEnrollment, type BatchEnrollmentResult } from "./lib/api";
 
 type SlotState = { slot: number; occupied: boolean };
 type LogEntry = { id: number; time: string; message: string };
@@ -25,7 +25,7 @@ async function createBatchRequestId(
 export default function App() {
   const clientRef = useRef<EnrollmentSerialClient | null>(null);
   const templateRef = useRef<Partial<Record<"RIGHT_THUMB" | "LEFT_THUMB", VerifiedTemplate>>>({});
-  const requestIdRef = useRef<string | null>(null);
+  const requestIdRef = useRef<string | null>(window.sessionStorage.getItem("atom_batch_request_id"));
   const logSequence = useRef(0);
 
   const [connected, setConnected] = useState(false);
@@ -86,7 +86,18 @@ export default function App() {
     const pending = await client.sendCommand<{ pending: boolean; prepared: boolean; slot: number; slots?: number[] }>("GET_TEMPORARY_STATE");
     const recoveredSlots = pending.data.slots ?? (pending.data.pending && pending.data.slot >= 3 ? [pending.data.slot] : []);
     setTemporarySlots(recoveredSlots);
-    if (recoveredSlots.length > 0) setEnrollmentStarted(true);
+    if (recoveredSlots.length > 0) {
+      setEnrollmentStarted(true);
+      if (requestIdRef.current) {
+        try {
+          const committed = await getBatchEnrollment(requestIdRef.current);
+          setSavedEnrollment(committed);
+          setOperatorId(committed.operator.id);
+        } catch {
+          // A 404 means the batch has not committed; recover/capture can continue.
+        }
+      }
+    }
     if (pending.data.prepared && pending.data.slot >= 3) {
       setPreparedSlot(pending.data.slot);
       setEnrollmentStarted(true);
@@ -189,6 +200,7 @@ export default function App() {
       }
       clearTemplate();
       requestIdRef.current = crypto.randomUUID();
+      window.sessionStorage.setItem("atom_batch_request_id", requestIdRef.current);
       setTemporarySlots([]);
       setFingerPosition("RIGHT_THUMB");
       setPreparedSlot(response.data.slot);
@@ -427,6 +439,7 @@ export default function App() {
     setSimValidUntil("");
     setFingerPosition("RIGHT_THUMB");
     requestIdRef.current = null;
+    window.sessionStorage.removeItem("atom_batch_request_id");
     setSuccessCooldown(true);
     setNotice("Enrollment completed. Kedua jempol berhasil disimpan dan temporary sensor slots telah dibersihkan.");
     setNoticeKind("success");
@@ -486,6 +499,7 @@ export default function App() {
       setOperatorId(null);
       setFingerPosition("RIGHT_THUMB");
       requestIdRef.current = null;
+      window.sessionStorage.removeItem("atom_batch_request_id");
       setNotice("Enrollment dibatalkan. Semua temporary template telah dibersihkan.");
       setNoticeKind("success");
       appendLog("BATCH ENROLLMENT CANCELLED · all temporary slots verified empty");
@@ -561,6 +575,7 @@ export default function App() {
         right.sha256Hex, left.sha256Hex, operatorName.trim(), simValidUntil
       );
       requestIdRef.current = requestId;
+      window.sessionStorage.setItem("atom_batch_request_id", requestId);
       const result = await createBatchEnrollment({
         request_id: requestId,
         operator: { name: operatorName.trim(), sim_valid_until: simValidUntil },
