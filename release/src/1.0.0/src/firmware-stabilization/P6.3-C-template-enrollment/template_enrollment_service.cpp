@@ -193,7 +193,18 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
 
   const uint8_t storeResult = finger.storeModel(slot);
   if (storeResult != FINGERPRINT_OK) {
-    clearPersistedTemporarySlot();
+    // A sensor error may be ambiguous: keep the recovery marker unless the
+    // index table positively confirms that no template was written.
+    bool storedDespiteError = true;
+    if (readSlotOccupied(finger, slot, occupied) && !occupied) {
+      storedDespiteError = false;
+    }
+    if (storedDespiteError) {
+      temporaryTemplateSlot = slot;
+      temporaryTemplateCommitted = true;
+    } else {
+      clearPersistedTemporarySlot();
+    }
     makeSensorError(id, "TEMPLATE_STORE_FAILED", storeResult, responseLine);
     return true;
   }
