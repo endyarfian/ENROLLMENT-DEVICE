@@ -21,6 +21,8 @@ export default function App() {
   const [selectedSlot, setSelectedSlot] = useState("1");
   const [operatorName, setOperatorName] = useState("");
   const [simValidUntil, setSimValidUntil] = useState("");
+  const [operatorId, setOperatorId] = useState<string | null>(null);
+  const [fingerPosition, setFingerPosition] = useState<"RIGHT_THUMB" | "LEFT_THUMB">("RIGHT_THUMB");
   const [verified, setVerified] = useState<Omit<VerifiedTemplate, "bytes"> | null>(null);
   const [savedEnrollment, setSavedEnrollment] = useState<CreateEnrollmentResult | null>(null);
   const [enrollmentStarted, setEnrollmentStarted] = useState(false);
@@ -194,7 +196,7 @@ export default function App() {
 
   const handleFingerprintMismatch = async (client: EnrollmentSerialClient) => {
     appendLog("FINGERPRINT MISMATCH · R503 reported that the two captures do not match");
-    setNotice("Fingerprint tidak cocok. Enrollment akan dibatalkan...");
+    setNotice("Fingerprint " + fingerPosition.replace("_", " ").toLowerCase() + " tidak cocok. Silakan ulangi jari yang sama.");
     setNoticeKind("error");
 
     // The protocol client rejects every response whose status is "error".
@@ -215,9 +217,7 @@ export default function App() {
     setPreparedSlot(null);
     setCaptureComplete(false);
     setTemporaryRecoveryPending(false);
-    setOperatorName("");
-    setSimValidUntil("");
-    setNotice("Fingerprint tidak cocok. Enrollment dibatalkan. Silakan mulai dari awal.");
+    setNotice("Fingerprint tidak cocok. Tahap " + fingerPosition.replace("_", " ").toLowerCase() + " direset. Silakan mulai ulang tahap ini.");
     setNoticeKind("error");
     appendLog("ENROLLMENT AUTO-CANCELLED · dashboard and device preparation state reset");
   };
@@ -233,27 +233,28 @@ export default function App() {
 
     clearTemplate();
     setBusy(true);
-    setNotice("Place your right thumb on the sensor.");
+    const thumbLabel = fingerPosition === "RIGHT_THUMB" ? "right" : "left";
+    setNotice("Place your " + thumbLabel + " thumb on the sensor.");
     setNoticeKind("info");
     try {
-      const firstPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_first" });
+      const firstPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_first", finger_position: fingerPosition });
       if (firstPrompt.status !== "ok") throw new Error("Could not show first fingerprint prompt.");
       await waitForFingerState(client, true);
       const firstCapture = await client.sendCommand("ENROLL_CAPTURE_FIRST");
       if (firstCapture.status !== "ok") throw new Error("First fingerprint capture failed: " + String((firstCapture.data as Record<string, unknown>).code ?? "sensor error"));
-      setNotice("Lift your right thumb from the sensor.");
-      const liftPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "lift_first" });
+      setNotice("Lift your " + thumbLabel + " thumb from the sensor.");
+      const liftPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "lift_first", finger_position: fingerPosition });
       if (liftPrompt.status !== "ok") throw new Error("Could not show finger-removal prompt.");
       await waitForFingerState(client, false);
 
-      setNotice("Place your right thumb again on the sensor.");
-      const secondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_second" });
+      setNotice("Place your " + thumbLabel + " thumb again on the sensor.");
+      const secondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "prompt_second", finger_position: fingerPosition });
       if (secondPrompt.status !== "ok") throw new Error("Could not show second fingerprint prompt.");
       await waitForFingerState(client, true);
       const secondCapture = await client.sendCommand("ENROLL_CAPTURE_SECOND");
       if (secondCapture.status !== "ok") throw new Error("Second fingerprint capture failed: " + String((secondCapture.data as Record<string, unknown>).code ?? "sensor error"));
       setNotice("Remove your finger from the sensor.");
-      const removeSecondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "remove_second" });
+      const removeSecondPrompt = await client.sendCommand("ENROLL_UI_STATE", { state: "remove_second", finger_position: fingerPosition });
       if (removeSecondPrompt.status !== "ok") throw new Error("Could not show second finger-removal prompt.");
       await waitForFingerState(client, false);
 
@@ -327,8 +328,14 @@ export default function App() {
     if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
       throw new Error("Database saved, but temporary sensor-template deletion was not verified.");
     }
-    const successScreen = await client.sendCommand("ENROLL_UI_STATE", { state: "success" });
-    if (successScreen.status !== "ok") appendLog("OLED SUCCESS SCREEN WARNING · sensor cleanup is verified but OLED update failed");
+
+    const isFinalFinger = fingerPosition === "LEFT_THUMB";
+    const screenState = isFinalFinger ? "success" : "ready";
+    const successScreen = await client.sendCommand("ENROLL_UI_STATE", { state: screenState });
+    if (successScreen.status !== "ok") {
+      appendLog((isFinalFinger ? "OLED SUCCESS" : "OLED READY") + " SCREEN WARNING · sensor cleanup is verified");
+    }
+
     if (templateRef.current) templateRef.current.bytes.fill(0);
     templateRef.current = null;
     setVerified(null);
@@ -337,16 +344,29 @@ export default function App() {
     setEnrollmentStarted(false);
     setPreparedSlot(null);
     setSavedEnrollment(null);
-    appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
-    setSuccessCooldown(true);
-    setNotice("Enrollment success.");
-    setNoticeKind("success");
-    window.setTimeout(() => {
+    appendLog("SENSOR CLEANUP PASS · " + fingerPosition + " · temporary slot " + slot + " verified empty");
+
+    if (!isFinalFinger) {
+      setFingerPosition("LEFT_THUMB");
       setSuccessCooldown(false);
-      setNotice((current) => current === "Enrollment success."
-        ? "Device ready for next enrollment."
-        : current);
-    }, 5000);
+      setNotice("Jempol kanan berhasil disimpan. Tekan Start Enrollment untuk merekam jempol kiri.");
+      setNoticeKind("success");
+    } else {
+      setOperatorId(null);
+      setOperatorName("");
+      setSimValidUntil("");
+      setFingerPosition("RIGHT_THUMB");
+      setSuccessCooldown(true);
+      setNotice("Enrollment completed. Kedua jempol berhasil didaftarkan.");
+      setNoticeKind("success");
+      window.setTimeout(() => {
+        setSuccessCooldown(false);
+        setNotice((current) => current === "Enrollment completed. Kedua jempol berhasil didaftarkan."
+          ? "Device ready for next operator."
+          : current);
+      }, 5000);
+    }
+
     try {
       await refreshDevice(client);
     } catch (error) {
@@ -384,9 +404,14 @@ export default function App() {
       setPreparedSlot(null);
       setCaptureComplete(false);
       setTemporaryRecoveryPending(false);
-      setOperatorName("");
-      setSimValidUntil("");
-      setNotice("Enrollment cancelled. Temporary sensor data is cleared.");
+      if (!operatorId) {
+        setOperatorName("");
+        setSimValidUntil("");
+        setFingerPosition("RIGHT_THUMB");
+      }
+      setNotice(operatorId
+        ? "Tahap jempol kiri dibatalkan. Data jempol kanan tetap tersimpan; enrollment dapat dilanjutkan."
+        : "Enrollment cancelled. Temporary sensor data is cleared.");
       setNoticeKind("success");
       appendLog("ENROLLMENT CANCELLED");
       await refreshDevice(client);
@@ -441,7 +466,8 @@ export default function App() {
     try {
       templateBase64 = encodeTemplateBase64(template.bytes);
       const result = await createEnrollment({
-        operator: { name: operatorName.trim(), sim_valid_until: simValidUntil },
+        operator: { ...(operatorId ? { id: operatorId } : {}), name: operatorName.trim(), sim_valid_until: simValidUntil },
+        finger_position: fingerPosition,
         source: { device_id: device?.device_id ?? null, slot },
         template: {
           encoding: "base64",
@@ -453,8 +479,9 @@ export default function App() {
         }
       });
       setSavedEnrollment(result);
+      setOperatorId(result.operator.id);
       databaseConfirmed = true;
-      appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · template " + result.template.id + " · slot " + slot);
+      appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · " + result.template.finger_position + " · template " + result.template.id + " · slot " + slot);
       setNotice("Database saved. Cleaning temporary fingerprint from sensor...");
       setNoticeKind("info");
       await cleanupTemporaryTemplate(slot);
@@ -591,19 +618,24 @@ export default function App() {
           <div className="panel-heading">
             <div>
               <div className="eyebrow">03 / ENROLLMENT</div>
-              <h2>Guided fingerprint capture</h2>
+              <h2>Two-finger enrollment</h2>
             </div>
             <span className={enrollmentStarted ? "mini-status good" : "optional-tag"}>
               {enrollmentStarted ? "SESSION READY" : "NOT STARTED"}
             </span>
           </div>
-          <p className="panel-description">Template disimpan sementara pada slot kosong mulai slot 3. Setelah database mengonfirmasi penyimpanan, perangkat akan menghapus slot sementara dan memverifikasi slot tersebut kosong.</p>
+          <p className="panel-description">Daftarkan kedua jempol secara berurutan. Keduanya memiliki hak autentikasi yang sama dan terhubung ke satu operator. Setiap template disimpan terpisah lalu temporary slot R503 dibersihkan dan diverifikasi kosong.</p>
+          <div className="integrity-grid">
+            <div><span>Finger step</span><strong>{fingerPosition === "RIGHT_THUMB" ? "1 / 2 · RIGHT" : "2 / 2 · LEFT"}</strong></div>
+            <div><span>Operator record</span><strong>{operatorId ? "ID " + operatorId : "New operator"}</strong></div>
+            <div><span>Enrollment</span><strong>{operatorId ? "PARTIAL · 1 / 2" : "NOT SAVED"}</strong></div>
+          </div>
           <div className="button-row">
             <button className="button primary" onClick={() => void startEnrollment()} disabled={!canStartEnrollment}>
               Start Enrollment
             </button>
             <button className="button primary export-button" onClick={() => void runGuidedCapture()} disabled={!canCapture}>
-              Fingerprint Capture
+              Capture {fingerPosition === "RIGHT_THUMB" ? "Right Thumb" : "Left Thumb"}
             </button>
             {enrollmentStarted && !savedEnrollment && (
               <button className="button danger" onClick={() => void cancelEnrollment()} disabled={busy}>
@@ -619,7 +651,7 @@ export default function App() {
           <div className="integrity-grid">
             <div><span>Temporary slot</span><strong>{preparedSlot ?? "—"}</strong></div>
             <div><span>Template size</span><strong>1536 <small>bytes</small></strong></div>
-            <div><span>Capture</span><strong>{captureComplete ? "MATCHED" : "2 × SAME FINGER"}</strong></div>
+            <div><span>Capture</span><strong>{captureComplete ? "MATCHED" : fingerPosition + " · 2 CAPTURES"}</strong></div>
           </div>
           {(verified || savedEnrollment) && (
             <div className="verification-result">
@@ -652,18 +684,18 @@ export default function App() {
             </div>
             <span className="optional-tag">LOCAL FORM</span>
           </div>
-          <p className="panel-description">Isi metadata setelah menekan Start Enrollment. Tombol Fingerprint Capture aktif setelah nama operator dan tanggal berlaku SIM terisi.</p>
+          <p className="panel-description">Isi metadata saat enrollment jempol kanan. Setelah jempol kanan tersimpan, metadata dikunci dan digunakan kembali untuk pendaftaran jempol kiri pada operator yang sama.</p>
           <div className="form-grid">
             <label className="full-field">
               <span>Operator name</span>
-              <input value={operatorName} onChange={(event) => setOperatorName(event.target.value)} placeholder="Masukkan nama operator" maxLength={120} disabled={!enrollmentStarted || busy} />
+              <input value={operatorName} onChange={(event) => setOperatorName(event.target.value)} placeholder="Masukkan nama operator" maxLength={120} disabled={!enrollmentStarted || busy || Boolean(operatorId)} />
             </label>
             <label className="full-field">
               <span>SIM valid until</span>
-              <input type="date" value={simValidUntil} onChange={(event) => setSimValidUntil(event.target.value)} disabled={!enrollmentStarted || busy} />
+              <input type="date" value={simValidUntil} onChange={(event) => setSimValidUntil(event.target.value)} disabled={!enrollmentStarted || busy || Boolean(operatorId)} />
             </label>
           </div>
-          <div className="metadata-note">Data dikirim ke database setelah dua capture cocok. Template sensor baru dihapus setelah database mengonfirmasi penyimpanan.</div>
+          <div className="metadata-note">Setiap jari harus melewati dua capture yang cocok. Status operator baru menjadi COMPLETE setelah RIGHT_THUMB dan LEFT_THUMB tersimpan dan lolos verifikasi integritas.</div>
         </section>
       </div>
 
