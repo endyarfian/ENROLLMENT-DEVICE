@@ -66,12 +66,14 @@ pio run -e p7
 pio run -e p8
 ```
 
-The versioned release workspace has its own PlatformIO configuration. Build it explicitly:
+The versioned release workspace has its own PlatformIO configuration. The named release build environment is `1.0.0`; `p8` remains available as the development/regression alias. Build the release candidate explicitly:
 
 ```powershell
 cd release/src/1.0.0
-pio run -e p8
+pio run -e 1.0.0
 ```
+
+To build the P8 development/regression alias instead, run `pio run -e p8`. The root PlatformIO default remains `p6`.
 
 Do not upload firmware without fresh, explicit authorization. A successful build is not permission to upload.
 
