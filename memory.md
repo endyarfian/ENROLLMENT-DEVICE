@@ -926,3 +926,9 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - GitHub Actions run `49521069675` was observed in progress for an intermediate commit; it is not evidence for the final source revision. Recheck CI against current main HEAD.
 - No fresh PlatformIO build, React/API build, XAMPP batch transaction test, or physical R503 regression has yet been confirmed. No firmware upload or physical persistent sensor operation was performed by the assistant.
 - Preserve slots 1 and 2, keep API localhost-only, do not expose template bytes, and do not claim P8.8 PASS until the full positive/negative test sequence passes.
+
+
+### Batch request idempotency refinement
+- Corrected the batch request UUID design: generate a random UUID once per enrollment session and keep it in browser `sessionStorage` (not biometric data). Do not derive the UUID from fingerprint hashes; doing so could incorrectly collapse a later, legitimate re-enrollment of the same fingers/operator metadata into a prior batch.
+- On reload, the dashboard reads the same per-session UUID and checks `GET /api/v1/enrollments/batch/:requestId` before attempting template recovery. If a committed batch is found, it retries only outstanding R503 cleanup.
+- The stable request UUID is cleared from session storage only after complete cleanup or explicit cancellation.
