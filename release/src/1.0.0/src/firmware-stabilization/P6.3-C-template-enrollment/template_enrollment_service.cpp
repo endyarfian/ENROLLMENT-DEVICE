@@ -122,9 +122,8 @@ void restoreTemporaryTemplateRecovery() {
     else temporaryTemplateSlots[i] = 0;
   }
   refreshTemporarySlotFlags();
-  if (temporaryTemplateCount > 0) {
-    AtomicProtocol::restorePreparedEnrollmentSlot(temporaryTemplateSlot);
-  }
+  // Committed temporary slots are recovery/export targets, not active capture
+  // reservations. A fresh ENROLL_PREPARE allocates the next free slot.
 }
 
 bool readSlotOccupied(Adafruit_Fingerprint &finger, uint16_t slot,
