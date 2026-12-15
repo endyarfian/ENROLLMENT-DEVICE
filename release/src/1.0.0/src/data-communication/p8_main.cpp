@@ -27,6 +27,7 @@
 #include "../emoji/runtime_sneeze.h"
 #include "../emoji/runtime_squint.h"
 #include "../emoji/runtime_weeping.h"
+#include "../assets/oled/p8_oled_assets.h"
 #include "pin_config.h"
 #include "protocol_handler.h"
 #include "template_export_service.h"
@@ -276,8 +277,20 @@ void drawEnrollmentScreen(const char *state, const char *fingerPosition = "RIGHT
   oled.clearDisplay();
   oled.setTextColor(SSD1306_WHITE);
   oled.setTextSize(1);
-  // Reserved 32x32 artwork area. Bitmap assets will be integrated separately.
-  oled.drawRect(48, 2, 32, 32, SSD1306_WHITE);
+  // Status artwork uses the 32x32 monochrome assets in assets/oled/.
+  const unsigned char *icon = epd_bitmap_start;
+  if (strcmp(state, "prompt_first") == 0 || strcmp(state, "prompt_second") == 0) {
+    icon = epd_bitmap_place_finger;
+  } else if (strcmp(state, "lift_first") == 0 || strcmp(state, "remove_second") == 0) {
+    icon = epd_bitmap_remove_finger;
+  } else if (strcmp(state, "success") == 0) {
+    icon = epd_bitmap_success;
+  } else if (strcmp(state, "finger_not_match") == 0) {
+    icon = epd_bitmap_warn;
+  } else if (strcmp(state, "failed") == 0) {
+    icon = epd_bitmap_failed;
+  }
+  oled.drawBitmap(48, 2, icon, 32, 32, SSD1306_WHITE);
   const char *line1 = "";
   const char *line2 = "";
   if (strcmp(state, "success") == 0) {
@@ -614,6 +627,14 @@ void initializeHardware() {
   Wire.begin(Pins::OLED_SDA, Pins::OLED_SCL);
   deviceStatus.oledReady = oled.begin(SSD1306_SWITCHCAPVCC, HardwareConfig::OLED_I2C_ADDRESS);
   deviceStatus.displayAwake = deviceStatus.oledReady;
+  if (deviceStatus.oledReady) {
+    oled.clearDisplay();
+    oled.drawBitmap(0, 0, epd_bitmap_boot_logo,
+                    HardwareConfig::OLED_WIDTH, HardwareConfig::OLED_HEIGHT,
+                    SSD1306_WHITE);
+    oled.display();
+    delay(1200);
+  }
 
   FingerSerial.begin(HardwareConfig::R503_BAUD, SERIAL_8N1, Pins::R503_RX, Pins::R503_TX);
   finger.begin(HardwareConfig::R503_BAUD);
