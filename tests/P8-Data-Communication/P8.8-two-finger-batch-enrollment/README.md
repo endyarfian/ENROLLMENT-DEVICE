@@ -111,7 +111,7 @@ Never select or display `template_data`.
 
 The user physically exercised the updated P8.8 workflow and confirmed that it behaves as expected. Treat P8.8 as the accepted regression baseline.
 
-The current repository HEAD is `12d3e79001752ec29952e669d51f4fe8d73e06b8`. GitHub Actions [run #63](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49549790721) passed all automated jobs for this exact commit:
+The P8.8 source baseline commit is `12d3e79001752ec29952e669d51f4fe8d73e06b8`. Latest completed GitHub Actions [run #64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344) passed all three build jobs after a documentation-only update to the versioned release workspace. Run #63 also passed for the source baseline:
 - ESP32-C3 P8 PlatformIO build.
 - React dashboard production build.
 - Node.js API typecheck and production build.
