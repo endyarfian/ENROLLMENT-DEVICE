@@ -91,6 +91,10 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
       res.status(400).json({ error: { code: "INVALID_FINGER_POSITION", message: "finger_position must be RIGHT_THUMB or LEFT_THUMB." } });
       return;
     }
+    if (operatorIdInput === undefined && fingerPosition !== "RIGHT_THUMB") {
+      res.status(409).json({ error: { code: "RIGHT_THUMB_REQUIRED", message: "The first fingerprint for a new operator must be RIGHT_THUMB." } });
+      return;
+    }
     const source = parseSource(req.body.source);
     const templateInput = req.body.template;
     const verified = decodeAndVerifyTemplate({
@@ -147,6 +151,17 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
       await connection.rollback();
       res.status(409).json({ error: { code: "FINGER_ALREADY_ENROLLED", message: "This finger position is already registered for the operator." } });
       return;
+    }
+    if (fingerPosition === "LEFT_THUMB") {
+      const [rightRows] = await connection.execute(
+        "SELECT id FROM biometric_templates WHERE operator_id = ? AND finger_position = 'RIGHT_THUMB' LIMIT 1",
+        [operatorId],
+      );
+      if ((rightRows as Array<Record<string, unknown>>).length === 0) {
+        await connection.rollback();
+        res.status(409).json({ error: { code: "RIGHT_THUMB_REQUIRED", message: "RIGHT_THUMB must be stored before LEFT_THUMB." } });
+        return;
+      }
     }
 
     const [templateResult] = await connection.execute(
