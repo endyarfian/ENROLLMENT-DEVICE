@@ -81,7 +81,9 @@ bool clearPersistedTemporarySlot(uint16_t slot) {
   if (!preferences.begin("atom-enroll", false)) return false;
   bool removed = true;
   bool found = false;
-  for (const char *key : {"temp_a", "temp_b", "temp_slot"}) {
+  const char *keys[] = {"temp_a", "temp_b", "temp_slot"};
+  for (uint8_t keyIndex = 0; keyIndex < 3; ++keyIndex) {
+    const char *key = keys[keyIndex];
     if (preferences.isKey(key) && preferences.getUShort(key, 0) == slot) {
       found = true;
       if (!preferences.remove(key)) removed = false;
