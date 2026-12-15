@@ -202,8 +202,10 @@ bool handleTemplateEnrollment(const String &line, String &responseLine,
     if (storedDespiteError) {
       temporaryTemplateSlot = slot;
       temporaryTemplateCommitted = true;
-    } else {
-      clearPersistedTemporarySlot();
+    } else if (!clearPersistedTemporarySlot()) {
+      // Keep the slot recoverable if NVS could not clear its marker.
+      temporaryTemplateSlot = slot;
+      temporaryTemplateCommitted = true;
     }
     makeSensorError(id, "TEMPLATE_STORE_FAILED", storeResult, responseLine);
     return true;
