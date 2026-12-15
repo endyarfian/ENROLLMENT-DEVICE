@@ -186,6 +186,12 @@ void processReceivedLine(const String &line) {
     return;
   }
 
+  if (requestCommandIs(line, "ENROLL_CANCEL") &&
+      AtomicProtocol::isTemporaryTemplateCleanupPending()) {
+    emitError("TEMPORARY_TEMPLATE_CLEANUP_REQUIRED", line);
+    return;
+  }
+
   String uiResponse;
   if (handleEnrollmentUiCommand(line, uiResponse)) {
     if (uiResponse.length() > 0) Serial.println(uiResponse);
