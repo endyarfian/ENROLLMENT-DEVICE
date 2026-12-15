@@ -282,6 +282,7 @@ export default function App() {
     setNotice("Verifying and saving template to database...");
     setNoticeKind("info");
     let templateBase64: string | null = null;
+    let databaseConfirmed = false;
     try {
       templateBase64 = encodeTemplateBase64(template.bytes);
       const result = await createEnrollment({
@@ -297,6 +298,7 @@ export default function App() {
         }
       });
       setSavedEnrollment(result);
+      databaseConfirmed = true;
       appendLog("DATABASE SAVE PASS · operator " + result.operator.id + " · template " + result.template.id + " · slot " + slot);
       setNotice("Database saved. Cleaning temporary fingerprint from sensor...");
       setNoticeKind("info");
@@ -304,7 +306,7 @@ export default function App() {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Enrollment save or cleanup failed.");
       setNoticeKind("error");
-      appendLog((savedEnrollment ? "SENSOR CLEANUP FAILED · " : "DATABASE SAVE FAILED · ") +
+      appendLog((databaseConfirmed || savedEnrollment ? "SENSOR CLEANUP FAILED · " : "DATABASE SAVE FAILED · ") +
         (error instanceof Error ? error.message : "unknown"));
     } finally {
       templateBase64 = null;
@@ -312,12 +314,7 @@ export default function App() {
     }
   };
 
-  const clearBiometric = () => {
-    clearTemplate();
-    setNotice("Buffer template di memori browser telah dibersihkan.");
-    setNoticeKind("success");
-    appendLog("BIOMETRIC BUFFER CLEARED");
-  };
+
 
   useEffect(() => {
     const serial = navigator.serial;
