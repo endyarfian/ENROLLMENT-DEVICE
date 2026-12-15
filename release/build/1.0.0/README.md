@@ -36,3 +36,5 @@ No firmware binary has been built from this tuning snapshot yet. Fill this secti
 ## Change log
 
 Add each accepted tuning, improvement, and bug fix here. Keep entries specific and link them to the source revision and test evidence where possible.
+
+| 2026-12-15 | Build verification pipeline | Added `.github/workflows/release-1.0.0-build.yml` to build PlatformIO environment `p8`, run the React production build, run API typecheck/build, and publish the firmware binary as a GitHub Actions artifact. | Workflow committed; GitHub currently reports zero workflow runs for the commit, so no build result or binary is available yet |
