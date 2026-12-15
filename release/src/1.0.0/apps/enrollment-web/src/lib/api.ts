@@ -149,3 +149,7 @@ export function createBatchEnrollment(input: BatchEnrollmentInput): Promise<Batc
     body: JSON.stringify(input)
   });
 }
+
+export function getBatchEnrollment(requestId: string): Promise<BatchEnrollmentResult> {
+  return request<BatchEnrollmentResult>("/api/v1/enrollments/batch/" + encodeURIComponent(requestId));
+}
