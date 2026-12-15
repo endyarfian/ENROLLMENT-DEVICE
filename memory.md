@@ -888,3 +888,10 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Dashboard recognizes the mismatch, waits for the 3-second device sequence, clears operator metadata and capture/recovery state, and requires a fresh enrollment start.
 - Existing recovery/deletion verification remains unchanged for failures after a temporary template has actually been stored. Slots 1 and 2 remain protected. No hardware operation was executed.
 - Pending validation: PlatformIO P8 build, React dashboard typecheck/production build, and user hardware test.
+
+
+## 2026-12-15 — Dashboard auto-cancel correction for fingerprint mismatch
+- Root cause confirmed in `apps/enrollment-web/src/lib/protocol.ts`: `sendCommand()` resolves the serial response internally, then throws an `Error` containing `data.code` whenever response status is not `ok`. Therefore the previous `runGuidedCapture()` branch that expected to inspect `commit.status !== "ok"` was unreachable for `FINGERPRINTS_DO_NOT_MATCH`; execution went directly to the generic catch, leaving `enrollmentStarted` and the prepared-slot UI state active.
+- Dashboard now recognizes the thrown `FINGERPRINTS_DO_NOT_MATCH` error in the guided-capture catch, waits for the firmware's 3-second OLED/LED failure sequence, refreshes device state, then unconditionally clears dashboard capture/preparation state and operator metadata. Start Enrollment becomes available again and Fingerprint Capture stays disabled until a new session is started and metadata is re-entered.
+- No `ENROLL_CANCEL` or sensor delete command is sent for this mismatch: firmware already resets volatile preparation after `createModel()` fails before temporary template storage. Existing stored-template cleanup and DB-confirmed deletion rules are unchanged.
+- Source change committed on `main`; React/CI and physical hardware regression are pending. No firmware upload or persistent R503 operation was performed. Slots 1 and 2 remain protected.

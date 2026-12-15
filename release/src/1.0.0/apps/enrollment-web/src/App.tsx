@@ -192,6 +192,36 @@ export default function App() {
       : "Waktu habis menunggu jari diangkat dari sensor.");
   };
 
+  const handleFingerprintMismatch = async (client: EnrollmentSerialClient) => {
+    appendLog("FINGERPRINT MISMATCH · R503 reported that the two captures do not match");
+    setNotice("Fingerprint tidak cocok. Enrollment akan dibatalkan...");
+    setNoticeKind("error");
+
+    // The protocol client rejects every response whose status is "error".
+    // Wait for the firmware's 3-second OLED/LED failure sequence to finish.
+    await new Promise((resolve) => window.setTimeout(resolve, 3200));
+
+    // The firmware has already reset the volatile preparation state because
+    // createModel() failed before any temporary template was stored.
+    try {
+      await refreshDevice(client);
+    } catch (error) {
+      appendLog("POST-MISMATCH STATUS REFRESH WARNING · " +
+        (error instanceof Error ? error.message : "unknown"));
+    }
+
+    clearTemplate();
+    setEnrollmentStarted(false);
+    setPreparedSlot(null);
+    setCaptureComplete(false);
+    setTemporaryRecoveryPending(false);
+    setOperatorName("");
+    setSimValidUntil("");
+    setNotice("Fingerprint tidak cocok. Enrollment dibatalkan. Silakan mulai dari awal.");
+    setNoticeKind("error");
+    appendLog("ENROLLMENT AUTO-CANCELLED · dashboard and device preparation state reset");
+  };
+
   const runGuidedCapture = async () => {
     const client = clientRef.current;
     if (!client || !enrollmentStarted || !preparedSlot || busy || captureComplete) return;
@@ -228,28 +258,6 @@ export default function App() {
       await waitForFingerState(client, false);
 
       const commit = await client.sendCommand<{ stored?: boolean; slot?: number; temporary?: boolean; code?: string; sensor_code?: number }>("ENROLL_COMMIT");
-      if (commit.status !== "ok") {
-        const errorCode = String((commit.data as Record<string, unknown>).code ?? "");
-        if (errorCode === "FINGERPRINTS_DO_NOT_MATCH") {
-          appendLog("FINGERPRINT MISMATCH · R503 reported that the two captures do not match");
-          setNotice("Fingerprint tidak cocok. Enrollment akan dibatalkan...");
-          setNoticeKind("error");
-          await new Promise((resolve) => window.setTimeout(resolve, 3200));
-          clearTemplate();
-          setEnrollmentStarted(false);
-          setPreparedSlot(null);
-          setCaptureComplete(false);
-          setTemporaryRecoveryPending(false);
-          setOperatorName("");
-          setSimValidUntil("");
-          setNotice("Fingerprint tidak cocok. Enrollment dibatalkan. Silakan mulai dari awal.");
-          setNoticeKind("error");
-          appendLog("ENROLLMENT AUTO-CANCELLED · preparation and capture state reset");
-          await refreshDevice(client);
-          return;
-        }
-        throw new Error("Temporary fingerprint template commit failed: " + errorCode);
-      }
       if (!commit.data.stored || !commit.data.temporary || commit.data.slot !== preparedSlot) {
         throw new Error("Temporary fingerprint template was not committed safely.");
       }
@@ -269,9 +277,14 @@ export default function App() {
       setNoticeKind("success");
       appendLog("CAPTURE + MATCH PASS · temporary slot " + preparedSlot + " · CRC32 " + result.crc32Hex);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Fingerprint capture failed.");
+      const message = error instanceof Error ? error.message : "Fingerprint capture failed.";
+      if (message.includes("FINGERPRINTS_DO_NOT_MATCH")) {
+        await handleFingerprintMismatch(client);
+        return;
+      }
+      setNotice(message);
       setNoticeKind("error");
-      appendLog("GUIDED CAPTURE FAILED · " + (error instanceof Error ? error.message : "unknown"));
+      appendLog("GUIDED CAPTURE FAILED · " + message);
     } finally {
       setBusy(false);
     }

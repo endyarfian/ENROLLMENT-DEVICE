@@ -87,3 +87,10 @@ No firmware has been uploaded to the ESP32-C3. No persistent R503 template opera
 - Added dedicated FINGERPRINTS_DO_NOT_MATCH handling: “FINGER NOT MATCH” for 2 seconds, “ENROLLMENT FAILED” for 1 second, and R503 red flashing for 3 seconds.
 - On this pre-store mismatch, firmware resets volatile capture/preparation state; dashboard clears operator metadata and requires a fresh enrollment start. No sensor template deletion is attempted because createModel() failed before a temporary model was written.
 - Build and hardware verification are pending.
+
+
+## 2026-12-15 — Dashboard auto-cancel correction
+- Fixed the mismatch recovery path. The serial protocol client throws on every non-`ok` response, so the previous inline status-check for `FINGERPRINTS_DO_NOT_MATCH` could never execute. The guided-capture catch now recognizes the thrown error code, waits for the firmware failure indication to finish, refreshes device state, and clears dashboard enrollment/preparation/metadata state.
+- Expected UI after mismatch: `SESSION READY` clears; Start Enrollment is enabled; Fingerprint Capture is disabled until a fresh Start Enrollment and metadata entry.
+- No sensor delete/cancel command is issued for this pre-storage mismatch. Slots 1 and 2 remain protected; no hardware operation or firmware upload was performed.
+- Verification: source change only; CI and hardware regression pending.
