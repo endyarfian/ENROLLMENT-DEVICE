@@ -383,6 +383,19 @@ export default function App() {
         throw new Error("Database saved, tetapi cleanup temporary slot " + slot + " belum terverifikasi.");
       }
       setTemporarySlots((current) => current.filter((item) => item !== slot));
+      for (const position of ["RIGHT_THUMB", "LEFT_THUMB"] as const) {
+        if (templateRef.current[position]?.metadata.slot === slot) {
+          templateRef.current[position]?.bytes.fill(0);
+          const next = { ...templateRef.current };
+          delete next[position];
+          templateRef.current = next;
+          setVerified((current) => {
+            const updated = { ...current };
+            delete updated[position];
+            return updated;
+          });
+        }
+      }
       appendLog("SENSOR CLEANUP PASS · temporary slot " + slot + " verified empty");
     }
 
@@ -438,6 +451,15 @@ export default function App() {
         if (!cleanup.data.deleted || !cleanup.data.verified_empty || cleanup.data.slot !== slot) {
           throw new Error("Cancel incomplete: temporary slot " + slot + " could not be verified empty.");
         }
+        setTemporarySlots((current) => current.filter((item) => item !== slot));
+        for (const position of ["RIGHT_THUMB", "LEFT_THUMB"] as const) {
+          if (templateRef.current[position]?.metadata.slot === slot) {
+            templateRef.current[position]?.bytes.fill(0);
+            const next = { ...templateRef.current };
+            delete next[position];
+            templateRef.current = next;
+          }
+        }
       }
       await client.sendCommand("ENROLL_UI_STATE", { state: "ready" });
       clearTemplate();
@@ -459,6 +481,28 @@ export default function App() {
       setNotice(error instanceof Error ? error.message : "Enrollment cancellation failed.");
       setNoticeKind("error");
       appendLog("ENROLLMENT CANCEL FAILED · " + (error instanceof Error ? error.message : "unknown"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const prepareLeftThumb = async () => {
+    const client = clientRef.current;
+    if (!client || busy || !enrollmentStarted || !verified.RIGHT_THUMB || preparedSlot) return;
+    setBusy(true);
+    try {
+      const response = await client.sendCommand<{ prepared: boolean; slot: number; persistent: boolean }>("ENROLL_PREPARE");
+      if (!response.data.prepared || response.data.persistent !== false || response.data.slot < 3) {
+        throw new Error("Slot temporary untuk jempol kiri tidak tersedia.");
+      }
+      setFingerPosition("LEFT_THUMB");
+      setPreparedSlot(response.data.slot);
+      setCaptureComplete(false);
+      setNotice("Jempol kanan sudah aman di temporary storage. Silakan rekam jempol kiri.");
+      setNoticeKind("success");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal menyiapkan jempol kiri.");
+      setNoticeKind("error");
     } finally {
       setBusy(false);
     }
@@ -569,7 +613,7 @@ export default function App() {
   const verifiedFingerCount = Number(Boolean(verified.RIGHT_THUMB)) + Number(Boolean(verified.LEFT_THUMB));
   const canCapture = connected && sessionReady && enrollmentStarted && !busy && Boolean(preparedSlot) &&
     Boolean(operatorName.trim()) && Boolean(simValidUntil) && !captureComplete && !verified[fingerPosition];
-  const canSaveEnrollment = Boolean(verified.RIGHT_THUMB && verified.LEFT_THUMB) || Boolean(savedEnrollment);
+  const canSaveEnrollment = (Boolean(verified.RIGHT_THUMB && verified.LEFT_THUMB) || Boolean(savedEnrollment)) && !busy;
 
   return (
     <main className="app-shell">
@@ -697,9 +741,14 @@ export default function App() {
               </button>
             )}
           </div>
+          {enrollmentStarted && verified.RIGHT_THUMB && !preparedSlot && !verified.LEFT_THUMB && !savedEnrollment && (
+            <button className="button secondary" onClick={() => void prepareLeftThumb()} disabled={busy || !connected}>
+              {busy ? "Preparing..." : "Continue to Left Thumb"}
+            </button>
+          )}
           {enrollmentStarted && temporarySlots.length > 0 && verifiedFingerCount < 2 && !savedEnrollment && (
-            <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || !preparedSlot}>
-              {busy ? "Recovering..." : "Recover temporary template"}
+            <button className="button secondary" onClick={() => void recoverTemporaryTemplate()} disabled={!connected || busy || temporarySlots.length === 0}>
+              {busy ? "Recovering..." : "Recover temporary templates"}
             </button>
           )}
           <div className="integrity-grid">
