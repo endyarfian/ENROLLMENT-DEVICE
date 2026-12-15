@@ -73,4 +73,4 @@ Do not select or display \`template_data\`. This test is metadata/integrity veri
 
 ## Current verification state
 
-Source implementation committed; automated build and physical/database regression have not yet been confirmed. Do not mark P8.7 PASS until the complete sequence and negative tests are executed.
+**P8.7 — PASS (user-confirmed, 15 December 2026).** User confirmed the exercised two-finger sequential workflow succeeded: RIGHT_THUMB and LEFT_THUMB were saved under one operator, the operator became `complete`, and each temporary R503 template was cleaned and verified after its individual database save. This result applies to the sequential-save workflow described in this document; it does not validate the later Two-Finger Batch Enrollment workflow, which is tracked separately as P8.8.
