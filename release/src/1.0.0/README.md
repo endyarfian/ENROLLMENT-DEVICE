@@ -2,11 +2,17 @@
 
 This directory is the versioned software snapshot used for A.T.O.M. Enrolment Device 1.0.0 tuning. It contains the ESP32-C3 firmware, React dashboard, and Node.js API.
 
-## Guided enrollment recovery and cancellation
+## Two-Finger Batch Enrollment
 
-The 1.0.0 guided enrollment frontend queries `GET_TEMPORARY_STATE` after connecting. If firmware reports a pending temporary template restored from NVS, the dashboard restores the temporary slot and reopens the enrollment metadata/recovery controls instead of attempting a second `ENROLL_PREPARE`. The two-finger workflow records RIGHT_THUMB first and LEFT_THUMB second under one operator ID; each template is independently persisted, integrity-verified and cleaned from the temporary R503 slot.
+The current 1.0.0 workflow is **one Start Enrollment → capture RIGHT_THUMB → capture LEFT_THUMB → one Save Enrollment**. Both verified template exports are held temporarily in browser memory; no database write occurs after the right-thumb capture alone.
 
-`Cancel Enrollment` clears an uncommitted preparation with `ENROLL_CANCEL`, or deletes only the firmware-authorized temporary slot through `ENROLL_DELETE_TEMPORARY` and requires an empty-slot verification. Slots 1 and 2 remain protected. Cancellation does not delete any database record that may already have been committed; the dashboard warns about this case.
+Firmware allocates and tracks two distinct temporary R503 slots (starting at slot 3) and persists up to two temporary slot markers in ESP32 NVS for recovery. After both captures and integrity checks pass, the dashboard calls `POST /api/v1/enrollments/batch` once. The API validates both templates and stores one operator plus both finger records and one batch audit event in a single SQL transaction. `enrollment_status` becomes `complete` only when that transaction commits.
+
+After database confirmation, the dashboard deletes both temporary R503 slots and verifies each empty. Final success is withheld until both cleanups pass. A cleanup retry never repeats the database POST. The batch request UUID is stable across retries and can return the already committed result if the API response was lost.
+
+`Cancel Enrollment` clears the active preparation and deletes all committed temporary batch slots, verifying each empty. Cancellation before Save creates no database record. Slots 1 and 2 remain protected. The original single-template API endpoint remains for P8.7 compatibility; the current dashboard uses the batch endpoint.
+
+Recovery uses `GET_TEMPORARY_STATE` to retrieve the NVS-backed list of temporary slots after reconnect/reboot. The dashboard can re-export the stored right/left templates and continue the batch workflow without prematurely saving one finger.
 
 ## Included project files
 
@@ -29,23 +35,24 @@ The snapshot preserves the existing PlatformIO configuration, including `default
 
 ## Enrollment tuning target
 
-The guided workflow now requires two independent fingerprints for every new operator:
+The guided batch workflow for every new operator:
 
-1. Start Enrollment and enter operator metadata.
+1. Start Enrollment once and enter operator metadata once.
 2. Capture RIGHT_THUMB twice (place, lift, place same finger, remove); wait for finger removal before commit.
-3. Export and verify the temporary R503 template; save it as `RIGHT_THUMB` under a new operator record.
-4. Delete the temporary R503 slot and verify that it is empty. Do not report operator enrollment complete yet.
-5. Start the second enrollment stage for LEFT_THUMB. Reuse the same operator ID and locked metadata.
-6. Capture LEFT_THUMB twice, export and verify it, then save as `LEFT_THUMB` under the existing operator ID.
-7. Delete the temporary R503 slot and verify empty. Only after both templates are stored and the second cleanup is confirmed may the dashboard show final enrollment success.
+3. Export and verify RIGHT_THUMB into a temporary R503 slot; do not write to the database.
+4. Prepare a second free temporary R503 slot and capture LEFT_THUMB twice with the same place/lift/place/remove sequence.
+5. Export and verify LEFT_THUMB; retain both verified exports temporarily in browser memory.
+6. Enable one Save Enrollment action only after both templates are ready.
+7. Send both templates in one batch request. API creates one operator, both finger rows and the batch audit event in one SQL transaction.
+8. After SQL commit, delete both temporary R503 slots and verify each empty. Show final success only after both cleanups pass.
 
 Both fingerprints have equal authentication authority. RIGHT_THUMB is only the required registration order; it is not a preferred or higher-privilege credential.
 
 Database rules:
 - `biometric_templates` stores one record per `operator_id + finger_position`.
 - Allowed positions are `RIGHT_THUMB` and `LEFT_THUMB`.
-- The API rejects LEFT_THUMB as the first record, duplicate positions, and operator metadata changes between stages.
-- `enrollment_operators.enrollment_status` remains `incomplete` after the right thumb and becomes `complete` after both templates are saved.
+- The batch API requires exactly RIGHT_THUMB followed by LEFT_THUMB, rejects duplicate/invalid source slots, and stores both records atomically. The legacy single-template API continues to enforce right-first order.
+- `enrollment_operators.enrollment_status` becomes `complete` only when the batch transaction commits both templates.
 - Existing one-template records migrate as RIGHT_THUMB and remain incomplete until a left thumb is added.
 - Read-back selects each finger explicitly with the `finger_position` query parameter.
 
