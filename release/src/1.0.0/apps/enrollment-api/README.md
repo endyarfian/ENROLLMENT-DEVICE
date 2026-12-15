@@ -129,7 +129,7 @@ The current dashboard captures both thumbs before making one database request. T
 
 The endpoint independently validates both template payloads and distinct temporary source slots (slot 3 or higher). It inserts one operator, both biometric template rows, sets \`enrollment_status = complete\`, and writes one \`ENROLLMENT_BATCH_STORED\` audit event in a single InnoDB transaction. Any failure rolls back the entire batch. The response contains operator/template identifiers and integrity metadata, never template bytes.
 
-The \`request_id\` is a stable UUID derived by the dashboard from both SHA-256 digests and operator metadata. Repeating the same request ID returns the existing batch result instead of creating a duplicate operator. The dashboard retains database confirmation and retries sensor cleanup separately; it must not POST a new batch when cleanup is pending. The dashboard keeps this UUID in browser session storage for reload recovery; biometric bytes are never stored there.
+The \`request_id\` is a random UUID generated once for each enrollment session. The dashboard retains it in browser session storage for reload recovery; biometric bytes are never stored there. Repeating the same request ID returns the existing batch result instead of creating a duplicate operator. The dashboard retries sensor cleanup separately and must not POST a new batch when cleanup is pending.
 
 The original \`POST /api/v1/enrollments\` single-template endpoint remains available for the earlier P8.7 sequential workflow and controlled compatibility testing. The current dashboard uses the batch endpoint.
 
