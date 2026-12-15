@@ -218,6 +218,10 @@ void restoreTemporaryTemplateRecoveryState() {
   restoreTemporaryTemplateRecovery();
 }
 
+bool isTemporaryTemplateCleanupPending() {
+  return temporaryTemplateCommitted;
+}
+
 bool handleTemporaryTemplateDeletion(const String &line, String &responseLine,
                                      Adafruit_Fingerprint &finger,
                                      const DeviceStatus &status,
