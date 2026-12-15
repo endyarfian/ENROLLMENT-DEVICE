@@ -40,3 +40,19 @@ No firmware binary has been built from this tuning snapshot yet. Fill this secti
 Add each accepted tuning, improvement, and bug fix here. Keep entries specific and link them to the source revision and test evidence where possible.
 
 | 2026-12-15 | Build verification pipeline | Added `.github/workflows/release-1.0.0-build.yml` to build PlatformIO environment `p8`, run the React production build, run API typecheck/build, and publish the firmware binary as a GitHub Actions artifact. | Workflow committed; GitHub currently reports zero workflow runs for the commit, so no build result or binary is available yet |
+
+
+## 2026-12-15 — Idle animation and power-management tuning
+
+| Date | Type | Description | Verification |
+| --- | --- | --- | --- |
+| 2026-12-15 | Guided enrollment refinement | After the second capture, dashboard and OLED request finger removal; commit/export wait until the finger is lifted. | React production build passed in CI run #11; hardware regression pending |
+| 2026-12-15 | Idle UI and emoji | Added A.T.O.M. idle status, 10 FPS PROGMEM emoji animations, touch reactions, 30-second idle animation start, and 2-minute OLED/R503 LED sleep with USB/GPIO6 wake. | PlatformIO P8 build and artifact upload passed in CI run #11 for commit `0c014ede`; hardware verification pending |
+| 2026-12-15 | Success screen hold | Success state returns to idle after 5 seconds; Start Enrollment is blocked during the same cooldown. | Latest commit `c58ca7b544520bf7d1acf49e07dbf2d75ab9976a`; CI run #12 in progress at last check |
+
+### CI artifact
+
+- Workflow run #11: https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49496843904
+- Artifact: `ATOMIC-ENROLLMENT-DEVICE-1.0.0` (287,902 bytes; expires 2027-01-14).
+- The artifact is from commit `0c014ede3303d77227602ed71181aade58cb00d0`, not the later success-cooldown commit. It is available for reference, but the exact latest-source artifact should come from CI run #12.
+- No firmware binary has been copied into this directory or uploaded to hardware.
