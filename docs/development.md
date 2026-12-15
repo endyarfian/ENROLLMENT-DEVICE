@@ -27,7 +27,7 @@ Canonical repository: [endyarfian/ENROLLMENT-DEVICE](https://github.com/endyarfi
 | p0–p5 | `src/tests/Px/` | Historical tests |
 | p6 | `src/protocol/` | Protocol baseline |
 | p7 | `src/firmware-stabilization/` | Stabilization |
-| p8 | P7 support modules + `src/data-communication/` | Data communication |
+| p8 | P7 support modules + `src/data-communication/` | P8 development/regression alias |
 
 The root default is `default_envs = p6`. Build explicitly from the repository root:
 
@@ -37,12 +37,14 @@ pio run -e p7
 pio run -e p8
 ```
 
-For the versioned release source, build from its directory:
+For the versioned release source, use the named release environment from its directory:
 
 ```powershell
 cd release/src/1.0.0
-pio run -e p8
+pio run -e 1.0.0
 ```
+
+The release `1.0.0` environment uses the same P8.8 source filter and dependencies as `p8`. The `p8` environment remains available as a development/regression alias. Root `default_envs = p6` is unchanged.
 
 Do not upload merely because a build succeeds. Firmware upload always requires fresh, explicit user authorization.
 
