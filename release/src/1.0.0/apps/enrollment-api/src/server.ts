@@ -252,6 +252,173 @@ app.post("/api/v1/enrollments", async (req: Request, res: Response, next: NextFu
   }
 });
 
+
+app.post("/api/v1/enrollments/batch", async (req: Request, res: Response, next: NextFunction) => {
+  const templateBytes: Buffer[] = [];
+  let connection: Awaited<ReturnType<typeof pool.getConnection>> | undefined;
+  try {
+    if (!isObject(req.body) || !isObject(req.body.operator) ||
+        !Array.isArray(req.body.templates) || req.body.templates.length !== 2 ||
+        typeof req.body.request_id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.body.request_id)) {
+      res.status(400).json({ error: { code: "INVALID_BATCH_REQUEST", message: "Batch request requires operator, exactly two templates and a UUID request_id." } });
+      return;
+    }
+
+    const operatorName = parseOperatorName(req.body.operator.name);
+    const simValidUntil = parseDateOnly(req.body.operator.sim_valid_until);
+    const positions = ["RIGHT_THUMB", "LEFT_THUMB"];
+    const prepared = req.body.templates.map((item: unknown, index: number) => {
+      if (!isObject(item) || item.finger_position !== positions[index] ||
+          !isObject(item.source) || !isObject(item.template)) {
+        throw new Error("templates must contain RIGHT_THUMB followed by LEFT_THUMB, each with source and template metadata.");
+      }
+      const source = parseSource(item.source);
+      if (source.slot < 3) throw new Error("Temporary source slots must be 3 or higher.");
+      const input = item.template;
+      const verified = decodeAndVerifyTemplate({
+        encoding: input.encoding,
+        data: input.data,
+        length: input.length,
+        format: input.format,
+        crc32: input.crc32,
+        sha256: input.sha256,
+      });
+      templateBytes.push(verified.bytes);
+      return { fingerPosition: positions[index]!, source, verified };
+    });
+    if (prepared[0]!.source.slot === prepared[1]!.source.slot) {
+      throw new Error("RIGHT_THUMB and LEFT_THUMB must use different temporary sensor slots.");
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    // A stable client request_id makes retries safe if the first response was lost.
+    const [priorRows] = await connection.execute(
+      "SELECT operator_id FROM enrollment_audit_logs WHERE request_id = ? AND event_type = 'ENROLLMENT_BATCH_STORED' LIMIT 1",
+      [req.body.request_id],
+    );
+    const prior = (priorRows as Array<{ operator_id: number | string | null }>)[0];
+    if (prior?.operator_id !== null && prior?.operator_id !== undefined) {
+      const operatorId = String(prior.operator_id);
+      const [operatorRows] = await connection.execute(
+        "SELECT id AS operator_id, operator_name, sim_valid_until, status, enrollment_status FROM enrollment_operators WHERE id = ?",
+        [operatorId],
+      );
+      const [templateRows] = await connection.execute(
+        "SELECT id AS template_id, finger_position, sensor_model, template_format, template_length, HEX(sha256) AS sha256, crc32, source_device_id, source_slot FROM biometric_templates WHERE operator_id = ? ORDER BY FIELD(finger_position, 'RIGHT_THUMB', 'LEFT_THUMB')",
+        [operatorId],
+      );
+      await connection.commit();
+      res.status(200).json({ data: { request_id: req.body.request_id, operator: (operatorRows as unknown[])[0], templates: templateRows, idempotent_replay: true } });
+      return;
+    }
+
+    const [operatorResult] = await connection.execute(
+      "INSERT INTO enrollment_operators (operator_name, sim_valid_until, status, enrollment_status) VALUES (?, ?, 'active', 'incomplete')",
+      [operatorName, simValidUntil],
+    );
+    const operatorId = String((operatorResult as { insertId: number | bigint }).insertId);
+    const storedTemplates: Array<Record<string, unknown>> = [];
+
+    for (let index = 0; index < prepared.length; index += 1) {
+      const item = prepared[index]!;
+      const [insertResult] = await connection.execute(
+        "INSERT INTO biometric_templates (operator_id, finger_position, sensor_model, template_format, template_length, template_data, sha256, crc32, source_device_id, source_slot) VALUES (?, ?, 'GROW-R503', ?, ?, ?, ?, ?, ?, ?)",
+        [
+          operatorId,
+          item.fingerPosition,
+          R503_TEMPLATE_FORMAT,
+          R503_TEMPLATE_LENGTH,
+          item.verified.bytes,
+          Buffer.from(item.verified.sha256, "hex"),
+          item.verified.crc32,
+          item.source.deviceId,
+          item.source.slot,
+        ],
+      );
+      storedTemplates.push({
+        id: String((insertResult as { insertId: number | bigint }).insertId),
+        finger_position: item.fingerPosition,
+        sensor_model: "GROW-R503",
+        format: R503_TEMPLATE_FORMAT,
+        length: R503_TEMPLATE_LENGTH,
+        crc32: item.verified.crc32,
+        sha256: item.verified.sha256,
+        source_device_id: item.source.deviceId,
+        source_slot: item.source.slot,
+      });
+    }
+
+    const [countRows] = await connection.execute(
+      "SELECT COUNT(*) AS fingerprint_count FROM biometric_templates WHERE operator_id = ?",
+      [operatorId],
+    );
+    const fingerprintCount = Number((countRows as Array<{ fingerprint_count: number | string }>)[0]?.fingerprint_count ?? 0);
+    if (fingerprintCount !== 2) throw new Error("Batch persistence did not produce exactly two templates.");
+    await connection.execute(
+      "UPDATE enrollment_operators SET enrollment_status = 'complete' WHERE id = ?",
+      [operatorId],
+    );
+
+    const auditDetails = JSON.stringify({
+      enrollment_mode: "TWO_FINGER_BATCH",
+      finger_positions: storedTemplates.map((item) => item.finger_position),
+      templates: prepared.map((item) => ({
+        finger_position: item.fingerPosition,
+        source_slot: item.source.slot,
+        template_format: R503_TEMPLATE_FORMAT,
+        template_length: R503_TEMPLATE_LENGTH,
+        crc32: item.verified.crc32,
+        sha256: item.verified.sha256,
+        integrity_verified: true,
+      })),
+      fingerprint_count: 2,
+      enrollment_status: "complete",
+    });
+    await connection.execute(
+      "INSERT INTO enrollment_audit_logs (event_type, operator_id, template_id, source_device_id, source_slot, request_id, details) VALUES ('ENROLLMENT_BATCH_STORED', ?, NULL, NULL, NULL, ?, ?)",
+      [operatorId, req.body.request_id, auditDetails],
+    );
+
+    await connection.commit();
+    res.status(201).json({
+      data: {
+        request_id: req.body.request_id,
+        operator: {
+          id: operatorId,
+          name: operatorName,
+          sim_valid_until: simValidUntil,
+          status: "active",
+          enrollment_status: "complete",
+          fingerprint_count: 2,
+        },
+        templates: storedTemplates.map((item) => ({ ...item, id: String(item.id) })),
+        idempotent_replay: false,
+      },
+    });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    if (error instanceof Error) {
+      const validationMessages = [
+        "operator.", "sim_valid_until", "source.", "Template", "template ",
+        "Unsupported fingerprint", "Decoded template", "Template Base64",
+        "templates must", "Temporary source slots", "RIGHT_THUMB and LEFT_THUMB",
+        "Batch persistence",
+      ];
+      if (validationMessages.some((prefix) => error.message.startsWith(prefix))) {
+        res.status(400).json({ error: { code: "VALIDATION_ERROR", message: error.message } });
+        return;
+      }
+    }
+    next(error);
+  } finally {
+    for (const bytes of templateBytes) bytes.fill(0);
+    connection?.release();
+  }
+});
+
 app.get("/api/v1/enrollments", async (_req, res, next) => {
   try {
     const [rows] = await pool.execute(
