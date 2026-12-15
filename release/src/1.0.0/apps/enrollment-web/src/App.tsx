@@ -519,7 +519,7 @@ export default function App() {
               {savedEnrollment ? (
                 <>
                   <div className="metadata-note">Database confirmed · Operator ID {savedEnrollment.operator.id} · Template ID {savedEnrollment.template.id}</div>
-                  <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy}>
+                  <button className="button primary" onClick={() => void saveEnrollment()} disabled={busy || !connected}>
                     {busy ? "Cleaning sensor..." : "Retry sensor cleanup"}
                   </button>
                 </>
