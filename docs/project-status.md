@@ -17,9 +17,10 @@ Both thumbs have equal authentication authority. RIGHT_THUMB is the required enr
 - Maintained source: `release/src/1.0.0/` (ESP32-C3 firmware, React dashboard, Node API).
 - Build record: `release/build/1.0.0/README.md`.
 - Root development environments P0–P8 remain in place; root `default_envs = p6`.
+- Release PlatformIO environment `1.0.0` is the named P8.8 release build; `p8` remains as a development/regression alias. Release command: `cd release/src/1.0.0; pio run -e 1.0.0`.
 - Obsolete root `apps/` has been removed. Release applications remain under `release/src/1.0.0/apps/`.
 - Sixteen runtime emoji headers are retained; unused source/legacy emoji headers were removed.
-- P8.8 source baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`.
+- P8.8 functional baseline commit: `12d3e79001752ec29952e669d51f4fe8d73e06b8`. OLED bitmap integration and the named release build environment are subsequent source changes; their build/hardware validation must be recorded separately.
 - Latest completed workflow [#64](https://github.com/endyarfian/ENROLLMENT-DEVICE/actions/runs/49551680344) passed all three jobs after a documentation-only update in the versioned release workspace. Run #63 also passed all three jobs for the P8.8 source baseline commit.
 - CI artifact is stored in GitHub Actions; no firmware binary is committed to `release/build/1.0.0/` and no firmware upload is implied by CI.
 
