@@ -1024,3 +1024,12 @@ Current source workspace is on GitHub `main`; the release build directory still 
 - Updated README, release README, development/status/test-history docs and release build record to use the named environment.
 - Release command from workspace: `cd release/src/1.0.0; pio run -e 1.0.0`.
 - Important distinction: naming the environment is not the same as publishing a Git tag or confirming a release binary. CI must pass for the new environment; OLED asset integration must be build-verified, and the user still performs physical regression/upload. Do not upload firmware without fresh explicit authorization.
+
+
+### Correction — PlatformIO environment naming constraint
+
+- A CI run tested `[env:1.0.0]` and failed immediately with `InvalidEnvNameError`: PlatformIO environment names may contain only alphanumeric characters, underscore and hyphen; dots are not allowed.
+- Therefore the actual valid PlatformIO environment is `[env:1_0_0]`, while the product/release version remains `1.0.0`.
+- Correct build command from `release/src/1.0.0/`: `pio run -e 1_0_0`.
+- GitHub Actions must build and stage from `.pio/build/1_0_0/`. Do not document or attempt `pio run -e 1.0.0` again.
+- The first attempt's CI run failed only at PlatformIO environment-name validation; React dashboard and Node API jobs passed. A fresh CI run is required after this correction.
