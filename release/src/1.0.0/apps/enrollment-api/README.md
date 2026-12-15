@@ -87,6 +87,52 @@ Accepts operator metadata and an already-exported template. Example shape (the B
 
 The first POST creates the operator and stores `RIGHT_THUMB`. The second POST sends the returned `operator.id`, the same operator metadata and `finger_position: "LEFT_THUMB"`; it adds the left template to that same operator. The API rejects a left thumb before a right thumb, duplicate positions, and changed operator metadata. `enrollment_status` stays `incomplete` after the first template and becomes `complete` only after both positions exist. The API independently validates Base64, exact byte length, CRC32 and SHA-256. Each POST inserts the template and audit event in one SQL transaction and returns IDs plus metadata only. It does not return stored template bytes in the POST response.
 
+### \`POST /api/v1/enrollments/batch\` — current dashboard workflow
+
+The current dashboard captures both thumbs before making one database request. The batch endpoint accepts exactly two entries, ordered RIGHT_THUMB then LEFT_THUMB:
+
+\`\`\`json
+{
+  "request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "operator": {
+    "name": "Example Operator",
+    "sim_valid_until": "2027-12-31"
+  },
+  "templates": [
+    {
+      "finger_position": "RIGHT_THUMB",
+      "source": { "device_id": null, "slot": 3 },
+      "template": {
+        "encoding": "base64",
+        "format": "r503-template-1536-byte-v1",
+        "length": 1536,
+        "crc32": "<8 hexadecimal characters>",
+        "sha256": "<64 hexadecimal characters>",
+        "data": "<Base64 encoding of exactly 1536 bytes>"
+      }
+    },
+    {
+      "finger_position": "LEFT_THUMB",
+      "source": { "device_id": null, "slot": 4 },
+      "template": {
+        "encoding": "base64",
+        "format": "r503-template-1536-byte-v1",
+        "length": 1536,
+        "crc32": "<8 hexadecimal characters>",
+        "sha256": "<64 hexadecimal characters>",
+        "data": "<Base64 encoding of exactly 1536 bytes>"
+      }
+    }
+  ]
+}
+\`\`\`
+
+The endpoint independently validates both template payloads and distinct temporary source slots (slot 3 or higher). It inserts one operator, both biometric template rows, sets \`enrollment_status = complete\`, and writes one \`ENROLLMENT_BATCH_STORED\` audit event in a single InnoDB transaction. Any failure rolls back the entire batch. The response contains operator/template identifiers and integrity metadata, never template bytes.
+
+The \`request_id\` is a stable UUID derived by the dashboard from both SHA-256 digests and operator metadata. Repeating the same request ID returns the existing batch result instead of creating a duplicate operator. The dashboard retains database confirmation and retries sensor cleanup separately; it must not POST a new batch when cleanup is pending.
+
+The original \`POST /api/v1/enrollments\` single-template endpoint remains available for the earlier P8.7 sequential workflow and controlled compatibility testing. The current dashboard uses the batch endpoint.
+
 ### Read endpoints
 
 - `GET /api/v1/enrollments` — list up to 100 records with operator metadata and template count; no template bytes.
